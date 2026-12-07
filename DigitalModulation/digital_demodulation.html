@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Digital Reception Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: control strip on top, matched-filter traces on the left, eye + received constellation on the right, BER curve full width below */
+:root {
+  --bg: #eef2f4;
+  --panel: #ffffff;
+  --ink: #15212b;
+  --muted: #5b6b77;
+  --line: #d5dee4;
+  --grid: #e3e9ed;
+  --axis: #9aa9b4;
+  --slot: #f3f6f8;
+  --sig: #2350c8;
+  --ich: #0a7f86;
+  --qch: #b4387a;
+  --hi: #d48300;
+  --hi-soft: #fbecd2;
+  --ok: #1d8a4b;
+  --err: #cf2e2e;
+  --btn: #e4eaee;
+  --font-ui: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1317; --panel: #141c22; --ink: #dce6ec; --muted: #8fa1ad; --line: #26323b;
+    --grid: #1f2a32; --axis: #4f606c; --slot: #18222a; --sig: #85a6ff; --ich: #3fcbd2;
+    --qch: #f27fb8; --hi: #ffb43c; --hi-soft: #3a2c12; --ok: #4fd18b; --err: #ff6b6b; --btn: #1d2830; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1317; --panel: #141c22; --ink: #dce6ec; --muted: #8fa1ad; --line: #26323b;
+  --grid: #1f2a32; --axis: #4f606c; --slot: #18222a; --sig: #85a6ff; --ich: #3fcbd2;
+  --qch: #f27fb8; --hi: #ffb43c; --hi-soft: #3a2c12; --ok: #4fd18b; --err: #ff6b6b; --btn: #1d2830; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-ui); }
+.wrap { max-width: 1320px; margin: 0 auto; padding-inline: 16px; padding-block: 20px 32px; display: flex; flex-direction: column; gap: 14px; }
+header h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 75ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lbl, .ctl label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+output { font-family: var(--font-mono); color: var(--ink); text-transform: none; letter-spacing: 0; margin-left: 4px; }
+.seg { display: inline-flex; flex-wrap: wrap; background: var(--btn); border-radius: 8px; padding: 3px; gap: 2px; }
+.seg button { font: 500 0.86rem var(--font-ui); color: var(--ink); background: transparent; border: 0; border-radius: 6px; padding: 6px 11px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--sig); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.seg button:hover { color: var(--sig); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--sig); outline-offset: 2px; }
+input[type=range] { width: 150px; accent-color: var(--sig); }
+#ebn0 { width: 220px; accent-color: var(--hi); }
+.ctl.snr output { font-size: 1rem; font-weight: 600; color: var(--hi); }
+.primary { font: 600 0.9rem var(--font-ui); background: var(--sig); color: var(--panel); border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; margin-left: auto; }
+.primary:hover { filter: brightness(1.08); }
+.ghost { font: 600 0.82rem var(--font-ui); background: var(--btn); color: var(--ink); border: 0; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+.ghost:hover { color: var(--sig); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fact { font-family: var(--font-mono); font-size: 0.78rem; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--muted); }
+.fact b { color: var(--ink); font-weight: 600; }
+.fact.err { border-color: var(--err); }
+.fact.err b { color: var(--err); }
+.fact.good { border-color: var(--ok); }
+.fact.good b { color: var(--ok); }
+.main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.phead { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+.phead h2 { font-size: 0.95rem; font-weight: 700; margin: 0; }
+.phead .eq { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); }
+.phead .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.phead .tools label { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--muted); }
+.phead .tools input[type=range] { width: 110px; }
+canvas { display: block; width: 100%; }
+#cvI { height: 250px; }
+#cvQ { height: 170px; }
+#cvEye { height: 260px; }
+#cvRx { aspect-ratio: 1 / 1; max-width: 100%; max-height: 420px; }
+#cvBer { height: 340px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+.sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; margin-right: 5px; }
+.note { font-size: 0.78rem; color: var(--muted); margin: 6px 0 0; max-width: 85ch; }
+.iq-label { font: 600 0.78rem var(--font-ui); margin: 8px 0 2px; display: flex; gap: 8px; align-items: baseline; }
+.iq-label span { font-family: var(--font-mono); font-weight: 400; color: var(--muted); font-size: 0.72rem; }
+.berbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+#mcStatus { font-family: var(--font-mono); font-size: 0.76rem; color: var(--muted); }
+.berlayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 14px; align-items: start; }
+.tablewrap { overflow-x: auto; max-height: 340px; overflow-y: auto; }
+table { border-collapse: collapse; width: 100%; font-family: var(--font-mono); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 3px 6px; text-align: right; border-bottom: 1px solid var(--grid); }
+th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+tr.cur td { background: var(--hi-soft); }
+@media (max-width: 960px) { .main, .berlayout { grid-template-columns: minmax(0, 1fr); } .primary { margin-left: 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Digital Reception Lab</h1>
+    <p>The transmitted signal crosses an AWGN channel. The receiver applies the matched filter, samples once per symbol and decides the nearest symbol. Move E<sub>b</sub>/N<sub>0</sub> and watch the eye close, the received clouds spread and the bit errors appear.</p>
+  </header>
+
+  <section class="controls" aria-label="Link settings">
+    <div class="ctl"><span class="lbl">Modulation</span>
+      <div class="seg" id="modSeg">
+        <button data-v="PAM">PAM</button><button data-v="QAM">QAM</button><button data-v="PSK">PSK</button><button data-v="FSK">FSK</button>
+      </div></div>
+    <div class="ctl"><span class="lbl">Order M</span><div class="seg" id="ordSeg"></div></div>
+    <div class="ctl"><span class="lbl">Shaping pulse</span>
+      <div class="seg" id="pulseSeg">
+        <button data-v="rect">Square</button><button data-v="hsin">Half sine</button><button data-v="rrc">Root raised cosine</button>
+      </div></div>
+    <div class="ctl" id="betaCtl"><label for="beta">Roll-off β<output id="betaOut"></output></label>
+      <input id="beta" type="range" min="0.05" max="1" step="0.05" value="0.35"></div>
+    <div class="ctl" id="hCtl"><label for="hIdx">Mod. index h = Δf/Rs<output id="hOut"></output></label>
+      <input id="hIdx" type="range" min="0.5" max="2" step="0.25" value="1"></div>
+    <div class="ctl snr"><label for="ebn0">E<sub>b</sub>/N<sub>0</sub><output id="ebn0Out"></output></label>
+      <input id="ebn0" type="range" min="-2" max="26" step="0.5" value="10"></div>
+    <button class="primary" id="regen">New bits and noise</button>
+  </section>
+
+  <div class="facts" id="facts"></div>
+
+  <div class="main">
+    <div class="col">
+      <section class="panel">
+        <div class="phead">
+          <h2 id="mfTitle">Matched filter output and sampling</h2>
+          <div class="tools">
+            <label for="nShow">Symbols shown <output id="nShowOut"></output><input id="nShow" type="range" min="2" max="16" step="1" value="8"></label>
+            <label for="start">First symbol <output id="startOut"></output><input id="start" type="range" min="0" max="8" step="1" value="0"></label>
+          </div>
+        </div>
+        <div class="iq-label" id="iLab" style="color:var(--ich)">I branch <span id="iEq"></span></div>
+        <canvas id="cvI" aria-label="Received signal and matched filter output, in-phase branch"></canvas>
+        <div id="qWrap">
+          <div class="iq-label" id="qLab" style="color:var(--qch)">Q branch <span id="qEq"></span></div>
+          <canvas id="cvQ" aria-label="Matched filter output, quadrature branch"></canvas>
+        </div>
+        <div class="legend" id="legMf"></div>
+        <p class="note" id="mfNote"></p>
+      </section>
+    </div>
+    <div class="col">
+      <section class="panel">
+        <div class="phead"><h2 id="eyeTitle">Eye diagram</h2><span class="eq">t − t<sub>sample</sub> in units of T</span></div>
+        <canvas id="cvEye" aria-label="Eye diagram"></canvas>
+        <p class="note" id="eyeNote"></p>
+      </section>
+      <section class="panel">
+        <div class="phead"><h2 id="rxTitle">Received constellation</h2><span class="eq" id="rxCount"></span></div>
+        <canvas id="cvRx" aria-label="Received constellation"></canvas>
+        <div class="legend" id="legRx"></div>
+        <p class="note" id="rxNote"></p>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="phead"><h2>Bit error rate vs E<sub>b</sub>/N<sub>0</sub></h2>
+      <div class="berbar"><span id="mcStatus"></span><button class="ghost" id="mcRun">Run Monte-Carlo again</button></div></div>
+    <div class="berlayout">
+      <canvas id="cvBer" aria-label="BER curve, theoretical and Monte-Carlo"></canvas>
+      <div class="tablewrap"><table><thead><tr><th>E<sub>b</sub>/N<sub>0</sub></th><th>theory</th><th>sim.</th><th>errors</th><th>bits</th></tr></thead><tbody id="berTable"></tbody></table></div>
+    </div>
+    <div class="legend" id="legBer"></div>
+    <p class="note" id="berNote"></p>
+  </section>
+</div>
+
+<script>
+(() => {
+const RRC_SPAN = 6, MC_BLOCK = 2000, MC_MAXBITS = 1e6, MC_ERRS = 200;
+const ORDERS = { PAM: [2, 4, 8, 16], QAM: [4, 16, 64, 256], PSK: [2, 4, 8, 16, 32], FSK: [2, 4, 8, 16] };
+const DEF = { PAM: 4, QAM: 16, PSK: 8, FSK: 4 };
+const S = { mod: 'QAM', M: 16, pulse: 'rrc', beta: 0.35, h: 1, ebn0: 10, nShow: 8, start: 0 };
+let pts = [], D = null;   // D: display simulation
+const $ = s => document.querySelector(s);
+const MINUS = '−';
+
+/* ---------- mapping ---------- */
+const gray = i => i ^ (i >> 1);
+const bin = (v, n) => v.toString(2).padStart(n, '0');
+const kbits = () => Math.round(Math.log2(S.M));
+const mLev = () => S.mod === 'QAM' ? Math.round(Math.sqrt(S.M)) : S.M;   // levels per axis
+const pskOffset = () => S.M === 4 ? Math.PI / 4 : 0;
+function pskLevels() {
+  if (S.M > 8) return [-1, -0.5, 0, 0.5, 1];
+  return [...new Set(pts.map(p => +p.I.toFixed(3)))].sort((a, b) => a - b);
+}
+function buildPoints() {
+  const M = S.M, kb = kbits();
+  pts = [];
+  if (S.mod === 'PSK') {
+    const off = pskOffset();
+    for (let i = 0; i < M; i++) {
+      const th = off + 2 * Math.PI * i / M, bits = bin(gray(i), kb);
+      pts.push({ I: +Math.cos(th).toFixed(12), Q: +Math.sin(th).toFixed(12), th, idx: i, bits, bv: gray(i) });
+    }
+  } else if (S.mod === 'QAM') {
+    const m = mLev(), hb = kb / 2;
+    for (let i = 0; i < m; i++) for (let q = 0; q < m; q++) {
+      const bits = bin(gray(i), hb) + bin(gray(q), hb);
+      pts.push({ I: 2 * i - (m - 1), Q: 2 * q - (m - 1), bits, bv: parseInt(bits, 2) });
+    }
+  } else {
+    for (let i = 0; i < M; i++) { const bits = bin(gray(i), kb); pts.push({ I: 2 * i - (M - 1), Q: 0, a: 2 * i - (M - 1), idx: i, bits, bv: gray(i) }); }
+  }
+}
+const popc = v => { let c = 0; while (v) { v &= v - 1; c++; } return c; };
+
+/* ---------- pulses ---------- */
+function rrc(t, a) {
+  if (Math.abs(t) < 1e-9) return 1 - a + 4 * a / Math.PI;
+  if (Math.abs(Math.abs(t) - 1 / (4 * a)) < 1e-6)
+    return a / Math.SQRT2 * ((1 + 2 / Math.PI) * Math.sin(Math.PI / (4 * a)) + (1 - 2 / Math.PI) * Math.cos(Math.PI / (4 * a)));
+  return (Math.sin(Math.PI * t * (1 - a)) + 4 * a * t * Math.cos(Math.PI * t * (1 + a))) / (Math.PI * t * (1 - (4 * a * t) ** 2));
+}
+function pulseTaps(sps) {
+  let n0, n1, f;
+  if (S.pulse === 'rect') { n0 = 0; n1 = sps - 1; f = () => 1; }
+  else if (S.pulse === 'hsin') { n0 = 0; n1 = sps - 1; f = t => Math.sin(Math.PI * t); }
+  else { const p0 = rrc(0, S.beta); n0 = -RRC_SPAN * sps + sps / 2; n1 = RRC_SPAN * sps + sps / 2; f = t => rrc(t - 0.5, S.beta) / p0; }
+  const taps = new Float64Array(n1 - n0 + 1);
+  for (let i = 0; i < taps.length; i++) taps[i] = f((n0 + i) / sps);
+  return { taps, n0 };
+}
+function spsFor(display) {
+  const base = display ? 32 : 8;
+  if (S.mod !== 'FSK') return base;
+  const need = Math.ceil((S.M - 1) * S.h * (S.pulse === 'hsin' ? 1.6 : 1.15)) + 6;
+  return Math.max(base, need + (need % 2));
+}
+const guard = () => S.pulse === 'rrc' ? RRC_SPAN + 1 : 1;
+
+/* ---------- random ---------- */
+let spare = null;
+function randn() {
+  if (spare !== null) { const s = spare; spare = null; return s; }
+  let u, v, s;
+  do { u = Math.random() * 2 - 1; v = Math.random() * 2 - 1; s = u * u + v * v; } while (s >= 1 || s === 0);
+  const m = Math.sqrt(-2 * Math.log(s) / s); spare = v * m; return u * m;
+}
+
+/* ---------- link simulation (complex baseband) ---------- */
+function simulate(nsym, ebn0dB, sps, keep, seqIn) {
+  const M = S.M, k = kbits(), seq = seqIn || Array.from({ length: nsym }, () => (Math.random() * M) | 0);
+  const N = nsym * sps, I = new Float64Array(N), Q = new Float64Array(N);
+  const { taps, n0 } = pulseTaps(sps), Lp = taps.length;
+  let sumP2 = 0; for (const t of taps) sumP2 += t * t;
+  let Es;
+  if (S.mod !== 'FSK') {
+    for (let s = 0; s < nsym; s++) {
+      const p = pts[seq[s]], base = s * sps + n0;
+      for (let j = 0; j < Lp; j++) { const n = base + j; if (n < 0 || n >= N) continue; I[n] += p.I * taps[j]; if (p.Q) Q[n] += p.Q * taps[j]; }
+    }
+    Es = (S.mod === 'PAM' ? (M * M - 1) / 3 : S.mod === 'PSK' ? 1 : 2 * (M - 1) / 3) * sumP2 / sps;
+  } else {
+    let area = 0; for (const t of taps) area += t; area /= sps;
+    const fd = new Float64Array(N);
+    for (let s = 0; s < nsym; s++) {
+      const amp = pts[seq[s]].a * S.h / 2 / area, base = s * sps + n0;
+      for (let j = 0; j < Lp; j++) { const n = base + j; if (n >= 0 && n < N) fd[n] += amp * taps[j]; }
+    }
+    let ph = 0;
+    for (let n = 0; n < N; n++) { ph += 2 * Math.PI * fd[n] / sps; if (ph > Math.PI) ph -= 2 * Math.PI; else if (ph < -Math.PI) ph += 2 * Math.PI; I[n] = Math.cos(ph); Q[n] = Math.sin(ph); }
+    Es = 1;
+  }
+  const N0 = Es / (k * 10 ** (ebn0dB / 10)), sig = Math.sqrt(N0 / 2 * sps);
+  const rI = new Float64Array(N), rQ = new Float64Array(N);
+  for (let n = 0; n < N; n++) { rI[n] = I[n] + sig * randn(); rQ[n] = Q[n] + sig * randn(); }
+
+  const G = guard(), det = new Int16Array(nsym).fill(-1);
+  const sx = new Float64Array(nsym), sy = new Float64Array(nsym);   // decision statistics
+  let bitErr = 0, symErr = 0, nDec = 0;
+  const m = mLev();
+  const decide = v => Math.min(m - 1, Math.max(0, Math.round((v + m - 1) / 2)));
+  let refC, refS;
+  if (S.mod === 'FSK') {
+    refC = []; refS = [];
+    for (let i = 0; i < M; i++) {
+      const f = pts[i].a * S.h / 2, c = new Float64Array(sps), s = new Float64Array(sps);
+      for (let n = 0; n < sps; n++) { c[n] = Math.cos(2 * Math.PI * f * n / sps); s[n] = Math.sin(2 * Math.PI * f * n / sps); }
+      refC.push(c); refS.push(s);
+    }
+  }
+  for (let kk = G; kk < nsym - G; kk++) {
+    let d;
+    if (S.mod !== 'FSK') {
+      let yI = 0, yQ = 0; const base = kk * sps + n0;
+      for (let j = 0; j < Lp; j++) { const n = base + j; if (n < 0 || n >= N) continue; yI += rI[n] * taps[j]; yQ += rQ[n] * taps[j]; }
+      yI /= sumP2; yQ /= sumP2; sx[kk] = yI; sy[kk] = yQ;
+      if (S.mod === 'PSK') d = ((Math.round((Math.atan2(yQ, yI) - pskOffset()) / (2 * Math.PI / M)) % M) + M) % M;
+      else d = S.mod === 'QAM' ? decide(yI) * m + decide(yQ) : decide(yI);
+    } else {
+      let best = -1, bi = 0; const mags = new Float64Array(M), b0 = kk * sps;
+      for (let i = 0; i < M; i++) {
+        let re = 0, im = 0; const c = refC[i], s = refS[i];
+        for (let n = 0; n < sps; n++) { const a = rI[b0 + n], b = rQ[b0 + n]; re += a * c[n] + b * s[n]; im += b * c[n] - a * s[n]; }
+        mags[i] = Math.hypot(re, im) / sps;
+        if (mags[i] > best) { best = mags[i]; bi = i; }
+      }
+      let other = 0; for (let i = 0; i < M; i++) if (i !== seq[kk]) other = Math.max(other, mags[i]);
+      sx[kk] = mags[seq[kk]]; sy[kk] = other; d = bi;
+    }
+    det[kk] = d; nDec++;
+    if (d !== seq[kk]) { symErr++; bitErr += popc(pts[d].bv ^ pts[seq[kk]].bv); }
+  }
+  const out = { seq, det, sx, sy, bitErr, symErr, bits: nDec * k, nDec, G, sps, N0 };
+  if (!keep) return out;
+
+  // full waveforms for display
+  out.rI = rI; out.rQ = rQ; out.I = I; out.Q = Q;
+  if (S.mod !== 'FSK') {
+    // aligned matched-filter output: sample for symbol k sits at t = (k+1)T
+    const yI = new Float64Array(N), yQ = new Float64Array(N);
+    for (let mm = 0; mm < N; mm++) {
+      let a = 0, b = 0; const base = mm - sps + n0;
+      for (let j = 0; j < Lp; j++) { const n = base + j; if (n < 0 || n >= N) continue; a += rI[n] * taps[j]; b += rQ[n] * taps[j]; }
+      yI[mm] = a / sumP2; yQ[mm] = b / sumP2;
+    }
+    out.yI = yI; out.yQ = yQ;
+  } else {
+    // integrate-and-dump correlator magnitudes, restarted each symbol
+    out.cor = [];
+    for (let i = 0; i < M; i++) {
+      const arr = new Float32Array(N), c = refC[i], s = refS[i];
+      for (let kk = 0; kk < nsym; kk++) {
+        let re = 0, im = 0; const b0 = kk * sps;
+        for (let n = 0; n < sps; n++) { const a = rI[b0 + n], b = rQ[b0 + n]; re += a * c[n] + b * s[n]; im += b * c[n] - a * s[n]; arr[b0 + n] = Math.hypot(re, im) / sps; }
+      }
+      out.cor.push(arr);
+    }
+    // frequency discriminator averaged over one symbol (for the eye)
+    const disc = new Float64Array(N), avg = new Float64Array(N);
+    for (let n = 1; n < N; n++) disc[n] = Math.atan2(rQ[n] * rI[n - 1] - rI[n] * rQ[n - 1], rI[n] * rI[n - 1] + rQ[n] * rQ[n - 1]) * sps / (2 * Math.PI);
+    let acc = 0;
+    for (let n = 0; n < N; n++) { acc += disc[n]; if (n >= sps) acc -= disc[n - sps]; avg[n] = acc / sps; }
+    out.disc = avg;
+  }
+  return out;
+}
+
+/* ---------- theory ---------- */
+function erfc(x) {
+  const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+  const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return x >= 0 ? r : 2 - r;
+}
+const Qf = x => 0.5 * erfc(x / Math.SQRT2);
+function berTheory(ebn0dB) {
+  const g = 10 ** (ebn0dB / 10), M = S.M, k = kbits();
+  if (S.mod === 'PAM') return 2 * (1 - 1 / M) / k * Qf(Math.sqrt(6 * k * g / (M * M - 1)));
+  if (S.mod === 'PSK') {
+    if (M <= 4) return Qf(Math.sqrt(2 * g));
+    return 2 * Qf(Math.sqrt(2 * k * g) * Math.sin(Math.PI / M)) / k;
+  }
+  if (S.mod === 'QAM') {
+    const p1 = 2 * (1 - 1 / Math.sqrt(M)) * Qf(Math.sqrt(3 * k * g / (M - 1)));
+    return (1 - (1 - p1) ** 2) / k;
+  }
+  let ps = 0, c = 1;
+  for (let n = 1; n <= M - 1; n++) { c = c * (M - n) / n; ps += (n % 2 ? 1 : -1) * c / (n + 1) * Math.exp(-n * k * g / (n + 1)); }
+  return ps * M / (2 * (M - 1));
+}
+const theoryExact = () => S.mod !== 'FSK' || (S.pulse === 'rect' && Number.isInteger(S.h));
+
+/* ---------- drawing helpers ---------- */
+function prep(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  const w = Math.max(10, r.width), h = Math.max(10, r.height);
+  const W = Math.round(w * d), H = Math.round(h * d);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const c = cv.getContext('2d');
+  c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+  return { c, w, h };
+}
+let C = {};
+function readColors() {
+  const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue('--' + n).trim();
+  C = { ink: g('ink'), muted: g('muted'), grid: g('grid'), axis: g('axis'), slot: g('slot'), sig: g('sig'), i: g('ich'), q: g('qch'), hi: g('hi'), panel: g('panel'), ok: g('ok'), err: g('err') };
+}
+const MONO = '"JetBrains Mono", ui-monospace, Menlo, monospace';
+function ticks(lo, hi, n) {
+  const step0 = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(step0)), r = step0 / mag;
+  const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag, out = [];
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+const fmt = v => (Math.abs(v) < 1e-9 ? '0' : (v < 0 ? MINUS : '') + String(+Math.abs(v).toFixed(2)));
+function line(c, x1, y1, x2, y2) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
+const levels = () => { const m = mLev(), out = []; for (let v = -(m - 1); v <= m - 1; v += 2) out.push(v); return out; };
+const thresholds = () => { const m = mLev(), out = []; for (let v = -(m - 2); v <= m - 2; v += 2) out.push(v); return out; };
+const thinned = arr => arr.length > 8 ? arr.filter((_, i) => i % 2 === 0) : arr;
+function sci(v) {
+  if (!v) return '0';
+  const e = Math.floor(Math.log10(v)), mnt = v / 10 ** e;
+  return e >= -2 ? v.toPrecision(2) : `${mnt.toFixed(1)}e${e}`;
+}
+const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+const pow10 = e => '10' + String(e).split('').map(ch => SUP[ch]).join('');
+
+/* ---------- matched filter / correlator time plot ---------- */
+function drawTime(cv, o) {
+  const { c, w, h } = prep(cv);
+  const top = o.labels ? 46 : 8, bot = 20, left = 42, right = 12, pw = w - left - right, ph = h - top - bot;
+  const a = S.start, b = S.start + S.nShow, sps = D.sps, N = D.seq.length * sps;
+  const X = t => left + (t - a) / (b - a) * pw;
+  const Y = v => top + ph * (o.ymax - v) / (o.ymax - o.ymin);
+  const cw = pw / S.nShow;
+  for (let k = a; k < b; k++) if ((k - a) % 2) { c.fillStyle = C.slot; c.fillRect(X(k), top, cw, ph); }
+  c.lineWidth = 1; c.font = `10px ${MONO}`; c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (const v of o.thr || []) { c.strokeStyle = C.axis; c.setLineDash([4, 3]); line(c, left, Y(v), left + pw, Y(v)); c.setLineDash([]); }
+  for (const v of o.levels) { c.strokeStyle = C.grid; line(c, left, Y(v), left + pw, Y(v)); c.fillStyle = C.muted; c.fillText(fmt(v), left - 6, Y(v)); }
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  const every = cw < 24 ? 2 : 1;
+  for (let k = a; k <= b; k++) {
+    c.strokeStyle = C.grid; line(c, X(k), top, X(k), top + ph);
+    if ((k - a) % every === 0) { c.fillStyle = C.muted; c.fillText(String(k), X(k), top + ph + 5); }
+  }
+  c.save(); c.beginPath(); c.rect(left, top, pw, ph); c.clip();
+  for (const s of o.series) {
+    c.strokeStyle = s.color; c.lineWidth = s.width || 1.6; c.globalAlpha = s.alpha || 1;
+    c.beginPath(); let first = true;
+    const n0 = Math.max(0, a * sps + (s.from || 0)), n1 = Math.min(b * sps, N - 1);
+    for (let n = n0; n <= n1; n++) {
+      if (s.seg && !s.seg(n)) { first = true; continue; }
+      const x = X(n / sps), y = Y(s.data[n]);
+      first ? c.moveTo(x, y) : c.lineTo(x, y); first = false;
+    }
+    c.stroke(); c.globalAlpha = 1;
+  }
+  for (const d of o.dots || []) {
+    c.fillStyle = d.color; c.beginPath(); c.arc(X(d.t), Y(d.v), 3.6, 0, 2 * Math.PI); c.fill();
+    c.strokeStyle = C.panel; c.lineWidth = 1; c.stroke();
+  }
+  c.restore();
+  if (o.labels) {
+    c.font = `600 10px ${MONO}`; c.fillStyle = C.muted; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    c.fillText('Tx', 4, top - 26); c.fillText('Rx', 4, top - 10);
+    for (let k = a; k < b; k++) {
+      const tx = pts[D.seq[k]], dk = D.det[k], cx = X(k + 0.5), kb = tx.bits.length;
+      const fb = Math.min(13, (cw - 4) / (kb * 0.62));
+      if (fb < 6.5) continue;
+      c.font = `600 ${fb.toFixed(1)}px ${MONO}`;
+      const chW = c.measureText('0').width, x0 = cx - chW * kb / 2;
+      c.textAlign = 'left';
+      c.fillStyle = C.ink; c.fillText(tx.bits, x0, top - 26);
+      if (dk < 0) continue;
+      const rb = pts[dk].bits;
+      for (let i = 0; i < kb; i++) { c.fillStyle = rb[i] === tx.bits[i] ? C.ok : C.err; c.fillText(rb[i], x0 + i * chW, top - 10); }
+    }
+  }
+}
+function winMax(arr) {
+  let m = 0; const sps = D.sps, a = S.start * sps, b = Math.min((S.start + S.nShow) * sps, arr.length - 1);
+  for (let n = a; n <= b; n++) m = Math.max(m, Math.abs(arr[n]));
+  return m;
+}
+function drawMF() {
+  const sps = D.sps, a = S.start, b = S.start + S.nShow;
+  if (S.mod !== 'FSK') {
+    const psk = S.mod === 'PSK', m = mLev();
+    const lim = psk ? 1.3 : m + 0.6, cap = psk ? 3 : m + 3;
+    const lv = psk ? pskLevels() : thinned(levels()), thr = psk ? [] : thresholds();
+    const yrange = Math.max(lim, Math.min(winMax(D.yI) * 1.08, cap));
+    const dotsFor = (arr, isQ) => {
+      const out = [];
+      for (let k = a; k < b; k++) {
+        const n = (k + 1) * sps; if (n >= arr.length || D.det[k] < 0) continue;
+        const tx = pts[D.seq[k]], rx = pts[D.det[k]], ok = psk ? tx === rx : isQ ? tx.Q === rx.Q : tx.I === rx.I;
+        out.push({ t: k + 1, v: arr[n], color: ok ? C.ok : C.err });
+      }
+      return out;
+    };
+    drawTime($('#cvI'), {
+      ymax: yrange, ymin: -yrange, levels: lv, thr, labels: true,
+      series: [{ data: D.rI, color: C.muted, width: 1, alpha: 0.45 }, { data: D.yI, color: C.i, width: 2 }],
+      dots: dotsFor(D.yI, false)
+    });
+    if (S.mod === 'QAM' || psk) {
+      const yq = Math.max(lim, Math.min(winMax(D.yQ) * 1.08, cap));
+      drawTime($('#cvQ'), {
+        ymax: yq, ymin: -yq, levels: lv, thr,
+        series: [{ data: D.rQ, color: C.muted, width: 1, alpha: 0.45 }, { data: D.yQ, color: C.q, width: 2 }],
+        dots: dotsFor(D.yQ, true)
+      });
+    } else {
+      // PAM: the quadrature branch carries only noise and is not used to decide
+      const yq = Math.max(lim, Math.min(winMax(D.yQ) * 1.08, cap)), dots = [];
+      for (let k = a; k < b; k++) { const n = (k + 1) * sps; if (n < D.yQ.length) dots.push({ t: k + 1, v: D.yQ[n], color: C.axis }); }
+      drawTime($('#cvQ'), {
+        ymax: yq, ymin: -yq, levels: lv,
+        series: [{ data: D.rQ, color: C.muted, width: 1, alpha: 0.45 }, { data: D.yQ, color: C.q, width: 2 }], dots
+      });
+    }
+  } else {
+    const series = [];
+    for (let i = 0; i < S.M; i++) series.push({ data: D.cor[i], color: C.axis, width: 1, alpha: 0.7 });
+    // highlight the transmitted tone's correlator inside each symbol
+    series.push({ data: null, color: C.i, width: 2.2 });
+    const txSeries = series[series.length - 1];
+    const hl = new Float32Array(D.seq.length * sps);
+    for (let n = 0; n < hl.length; n++) hl[n] = D.cor[D.seq[Math.floor(n / sps)]][n];
+    txSeries.data = hl; txSeries.seg = n => n % sps !== 0;
+    series.forEach(s => { if (!s.seg) s.seg = n => n % sps !== 0; });
+    const dots = [];
+    for (let k = a; k < b; k++) {
+      if (D.det[k] < 0) continue;
+      const n = (k + 1) * sps - 1;
+      dots.push({ t: k + 1, v: D.cor[D.det[k]][n], color: D.det[k] === D.seq[k] ? C.ok : C.err });
+    }
+    const ym = Math.max(1.15, winMax(hl) * 1.08);
+    drawTime($('#cvI'), { ymax: ym, ymin: 0, levels: [0, 0.5, 1], labels: true, series, dots });
+    // received I/Q branches of the complex envelope (input to every correlator)
+    const yr = Math.min(Math.max(1.3, Math.max(winMax(D.rI), winMax(D.rQ)) * 1.05), 4);
+    drawTime($('#cvQ'), {
+      ymax: yr, ymin: -yr, levels: [-1, 0, 1],
+      series: [{ data: D.rI, color: C.i, width: 1, alpha: 0.35 }, { data: D.rQ, color: C.q, width: 1, alpha: 0.35 },
+               { data: D.I, color: C.i, width: 1.8 }, { data: D.Q, color: C.q, width: 1.8 }]
+    });
+  }
+}
+
+/* ---------- eye diagram ---------- */
+function drawEye() {
+  const { c, w, h } = prep($('#cvEye'));
+  const sps = D.sps, nsym = D.seq.length, G = D.G;
+  const eyes = S.mod === 'QAM' || S.mod === 'PSK' ? [[D.yI, C.i, 'I'], [D.yQ, C.q, 'Q']] : S.mod === 'PAM' ? [[D.yI, C.i, 'I']] : [[D.disc, C.i, 'f']];
+  const gap = 14, ew = (w - gap * (eyes.length - 1)) / eyes.length;
+  let lv, thr, ymax;
+  if (S.mod === 'FSK') {
+    lv = pts.map(p => p.a * S.h / 2); thr = lv.slice(1).map((v, i) => (v + lv[i]) / 2);
+    ymax = (S.M - 1) * S.h / 2 + S.h * 0.9;
+  } else if (S.mod === 'PSK') { lv = pskLevels(); thr = []; ymax = 1.7; }
+  else { lv = levels(); thr = thresholds(); ymax = mLev() + 0.9; }
+  const maxTraces = 360, step = Math.max(1, Math.floor((nsym - 2 * G) / maxTraces));
+  eyes.forEach(([arr, col, name], e) => {
+    const x0 = e * (ew + gap), left = x0 + 36, right = x0 + ew - 6, top = 8, bot = h - 22, pw = right - left, ph = bot - top;
+    const X = t => left + (t + 1) / 2 * pw, Y = v => top + ph * (ymax - v) / (2 * ymax);
+    c.lineWidth = 1; c.font = `10px ${MONO}`; c.textAlign = 'right'; c.textBaseline = 'middle';
+    for (const v of thinned(lv)) { c.strokeStyle = C.grid; line(c, left, Y(v), right, Y(v)); c.fillStyle = C.muted; c.fillText(fmt(v), left - 5, Y(v)); }
+    c.textAlign = 'center'; c.textBaseline = 'top';
+    for (const t of [-1, -0.5, 0, 0.5, 1]) { c.fillStyle = C.muted; c.fillText(fmt(t), X(t), bot + 5); }
+    c.save(); c.beginPath(); c.rect(left, top, pw, ph); c.clip();
+    c.strokeStyle = col; c.globalAlpha = Math.max(0.06, Math.min(0.35, 25 / ((nsym - 2 * G) / step))); c.lineWidth = 1;
+    const off = S.mod === 'FSK' ? -1 : 0;
+    for (let k = G; k < nsym - G - 1; k += step) {
+      const nc = (k + 1) * sps + off; c.beginPath();
+      for (let d = -sps; d <= sps; d++) { const n = nc + d; if (n < 0 || n >= arr.length) continue; const x = X(d / sps), y = Y(arr[n]); d === -sps ? c.moveTo(x, y) : c.lineTo(x, y); }
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+    c.strokeStyle = C.hi; c.setLineDash([4, 3]);
+    for (const v of thr) line(c, left, Y(v), right, Y(v));
+    c.setLineDash([]); c.lineWidth = 1.5; line(c, X(0), top, X(0), bot);
+    c.restore();
+    c.font = `600 11px ${MONO}`; c.fillStyle = col; c.textAlign = 'left'; c.textBaseline = 'top';
+    c.fillText(name === 'f' ? 'f̂ / Rs' : 'y' + name, left + 4, top + 2);
+  });
+}
+
+/* ---------- received constellation ---------- */
+function drawRx() {
+  const { c, w, h } = prep($('#cvRx'));
+  const nsym = D.seq.length, G = D.G;
+  c.lineWidth = 1;
+  if (S.mod === 'FSK') {
+    const left = 44, bot = h - 34, top = 12, right = w - 12, size = Math.min(right - left, bot - top);
+    let R = 1.3; for (let k = G; k < nsym - G; k++) R = Math.max(R, D.sx[k] * 1.05, D.sy[k] * 1.05); R = Math.min(R, 2.2);
+    const X = v => left + v / R * size, Y = v => bot - v / R * size;
+    c.font = `10px ${MONO}`; c.textAlign = 'center'; c.textBaseline = 'top';
+    for (const v of ticks(0, R, 4)) { c.strokeStyle = C.grid; line(c, X(v), Y(0), X(v), Y(R)); line(c, X(0), Y(v), X(R), Y(v)); c.fillStyle = C.muted; c.fillText(fmt(v), X(v), bot + 4); c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText(fmt(v), left - 5, Y(v)); c.textAlign = 'center'; c.textBaseline = 'top'; }
+    c.strokeStyle = C.hi; c.setLineDash([4, 3]); line(c, X(0), Y(0), X(R), Y(R)); c.setLineDash([]);
+    c.fillStyle = C.muted; c.fillText('|z| of transmitted tone', left + size / 2, bot + 18);
+    c.save(); c.translate(12, bot - size / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText('largest |z| of the other tones', 0, 0); c.restore();
+    c.save(); c.beginPath(); c.rect(left, top, size, size); c.clip();
+    for (let k = G; k < nsym - G; k++) {
+      const ok = D.det[k] === D.seq[k];
+      c.fillStyle = ok ? C.sig : C.err; c.globalAlpha = ok ? 0.45 : 0.9;
+      c.beginPath(); c.arc(X(D.sx[k]), Y(D.sy[k]), ok ? 2.2 : 3, 0, 2 * Math.PI); c.fill();
+    }
+    c.restore(); c.globalAlpha = 1;
+    c.fillStyle = C.err; c.font = `600 10px ${MONO}`; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('error region', X(0) + 8, Y(R) + 6);
+    return;
+  }
+  if (S.mod === 'PSK') return drawRxPsk(c, w, h);
+  const m = mLev(), R = m + 1.2, size = Math.min(w, h), cx = w / 2, cy = h / 2, sc = (size / 2 - 20) / R;
+  const X = v => cx + v * sc, Y = v => cy - v * sc;
+  c.strokeStyle = C.axis; line(c, X(-R), cy, X(R), cy); line(c, cx, Y(-R), cx, Y(R));
+  c.strokeStyle = C.hi; c.setLineDash([4, 3]);
+  for (const v of thresholds()) { line(c, X(v), Y(-R), X(v), Y(R)); if (S.mod === 'QAM') line(c, X(-R), Y(v), X(R), Y(v)); }
+  c.setLineDash([]);
+  c.fillStyle = C.muted; c.font = `600 11px ${MONO}`; c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('I', X(R), cy - 4);
+  c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('Q', cx + 5, Y(R));
+  c.save(); c.beginPath(); c.rect(X(-R), Y(R), 2 * R * sc, 2 * R * sc); c.clip();
+  const r = S.M >= 64 ? 1.4 : 2;
+  for (let k = G; k < nsym - G; k++) {
+    const ok = D.det[k] === D.seq[k];
+    c.fillStyle = ok ? C.sig : C.err; c.globalAlpha = ok ? 0.4 : 0.9;
+    c.beginPath(); c.arc(X(D.sx[k]), Y(D.sy[k]), ok ? r : r + 1, 0, 2 * Math.PI); c.fill();
+  }
+  c.globalAlpha = 1;
+  for (const p of pts) { c.strokeStyle = C.ink; c.lineWidth = 1.5; c.beginPath(); c.arc(X(p.I), Y(p.Q), S.M >= 64 ? 3 : 4.5, 0, 2 * Math.PI); c.stroke(); }
+  c.restore();
+}
+
+function drawRxPsk(c, w, h) {
+  const nsym = D.seq.length, G = D.G, R = 1.8, size = Math.min(w, h), cx = w / 2, cy = h / 2, sc = (size / 2 - 14) / R;
+  const X = v => cx + v * sc, Y = v => cy - v * sc;
+  c.lineWidth = 1; c.strokeStyle = C.axis; line(c, X(-R), cy, X(R), cy); line(c, cx, Y(-R), cx, Y(R));
+  c.strokeStyle = C.grid; c.beginPath(); c.arc(cx, cy, sc, 0, 2 * Math.PI); c.stroke();
+  // decision sectors: rays halfway between neighbouring phases
+  c.strokeStyle = C.hi; c.setLineDash([4, 3]);
+  if (S.M === 2) line(c, cx, Y(-R), cx, Y(R));
+  else for (let i = 0; i < S.M; i++) { const th = pskOffset() + 2 * Math.PI * (i + 0.5) / S.M; line(c, cx, cy, X(R * 1.5 * Math.cos(th)), Y(R * 1.5 * Math.sin(th))); }
+  c.setLineDash([]);
+  c.fillStyle = C.muted; c.font = `600 11px ${MONO}`; c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('I', X(R), cy - 4);
+  c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('Q', cx + 5, Y(R));
+  c.save(); c.beginPath(); c.rect(X(-R), Y(R), 2 * R * sc, 2 * R * sc); c.clip();
+  for (let k = G; k < nsym - G; k++) {
+    const ok = D.det[k] === D.seq[k];
+    c.fillStyle = ok ? C.sig : C.err; c.globalAlpha = ok ? 0.4 : 0.9;
+    c.beginPath(); c.arc(X(D.sx[k]), Y(D.sy[k]), ok ? 2 : 3, 0, 2 * Math.PI); c.fill();
+  }
+  c.globalAlpha = 1;
+  for (const p of pts) { c.strokeStyle = C.ink; c.lineWidth = 1.5; c.beginPath(); c.arc(X(p.I), Y(p.Q), S.M >= 16 ? 3 : 4.5, 0, 2 * Math.PI); c.stroke(); }
+  c.restore();
+}
+
+/* ---------- BER plot ---------- */
+let MC = null;
+function berRange() {
+  let x = 0; while (x < 30 && berTheory(x) > 1e-6) x += 0.5;
+  return Math.max(8, Math.ceil(x + 1));
+}
+function drawBer() {
+  const { c, w, h } = prep($('#cvBer'));
+  const left = 54, right = 14, top = 12, bot = 38, pw = w - left - right, ph = h - top - bot;
+  const xmax = MC ? MC.xmax : berRange(), xmin = -2, EMIN = -6;
+  const X = x => left + (x - xmin) / (xmax - xmin) * pw, Y = v => top + ph * (-Math.log10(Math.max(v, 1e-12))) / -EMIN;
+  c.lineWidth = 1; c.font = `10px ${MONO}`;
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (let e = 0; e >= EMIN; e--) {
+    c.strokeStyle = C.axis; c.globalAlpha = 0.5; line(c, left, Y(10 ** e), left + pw, Y(10 ** e)); c.globalAlpha = 1;
+    c.fillStyle = C.muted; c.fillText(pow10(e), left - 6, Y(10 ** e));
+    if (e > EMIN) for (let mnt = 2; mnt <= 9; mnt++) { c.strokeStyle = C.grid; line(c, left, Y(mnt * 10 ** (e - 1)), left + pw, Y(mnt * 10 ** (e - 1))); }
+  }
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  for (const x of ticks(xmin, xmax, Math.max(4, Math.floor(pw / 50)))) { c.strokeStyle = C.grid; line(c, X(x), top, X(x), top + ph); c.fillStyle = C.muted; c.fillText(fmt(x), X(x), top + ph + 5); }
+  c.fillText('Eb/N0 [dB]', left + pw / 2, top + ph + 20);
+  c.save(); c.translate(12, top + ph / 2); c.rotate(-Math.PI / 2); c.fillText('BER', 0, 0); c.restore();
+  c.save(); c.beginPath(); c.rect(left, top, pw, ph); c.clip();
+  // current Eb/N0
+  c.strokeStyle = C.hi; c.lineWidth = 1.5; c.setLineDash([5, 4]); line(c, X(S.ebn0), top, X(S.ebn0), top + ph); c.setLineDash([]);
+  // theory
+  c.strokeStyle = C.ink; c.lineWidth = 2; if (!theoryExact()) c.setLineDash([6, 4]);
+  c.beginPath(); let first = true;
+  for (let x = xmin; x <= xmax + 1e-9; x += 0.1) { const v = berTheory(x); if (v < 1e-7) break; first ? c.moveTo(X(x), Y(v)) : c.lineTo(X(x), Y(v)); first = false; }
+  c.stroke(); c.setLineDash([]);
+  // Monte-Carlo points
+  if (MC) {
+    c.strokeStyle = C.sig; c.lineWidth = 1.5; c.beginPath(); first = true;
+    for (const p of MC.pts) if (p.errs > 0) { const v = p.errs / p.bits; first ? c.moveTo(X(p.x), Y(v)) : c.lineTo(X(p.x), Y(v)); first = false; }
+    c.globalAlpha = 0.5; c.stroke(); c.globalAlpha = 1;
+    for (const p of MC.pts) if (p.errs > 0) {
+      c.beginPath(); c.arc(X(p.x), Y(p.errs / p.bits), 4.2, 0, 2 * Math.PI);
+      c.fillStyle = p.done ? C.sig : C.panel; c.fill(); c.strokeStyle = C.sig; c.stroke();
+    }
+  }
+  // current block estimate
+  if (D && D.bitErr > 0) {
+    const v = D.bitErr / D.bits, x = X(S.ebn0), y = Y(v);
+    c.fillStyle = C.hi; c.beginPath(); c.moveTo(x, y - 6); c.lineTo(x + 6, y); c.lineTo(x, y + 6); c.lineTo(x - 6, y); c.closePath(); c.fill();
+  }
+  c.restore();
+}
+function updateTable() {
+  if (!MC) return;
+  $('#berTable').innerHTML = MC.pts.map(p => {
+    const sim = p.bits ? (p.errs ? sci(p.errs / p.bits) : `< ${sci(1 / p.bits)}`) : p.skip ? 'skipped' : '…';
+    return `<tr class="${Math.abs(p.x - S.ebn0) < 0.26 ? 'cur' : ''}"><td>${fmt(p.x)}</td><td>${sci(berTheory(p.x))}</td><td>${sim}</td><td>${p.errs}</td><td>${p.bits ? sci(p.bits) : ''}</td></tr>`;
+  }).join('');
+}
+
+/* ---------- Monte-Carlo ---------- */
+let mcTimer = 0, mcGen = 0;
+function startMC() {
+  clearTimeout(mcTimer);
+  const gen = ++mcGen, xmax = berRange(), stepX = xmax > 18 ? 2 : 1, list = [];
+  for (let x = -2; x <= xmax; x += stepX) list.push({ x, errs: 0, bits: 0, done: false, skip: theoryExact() && berTheory(x) < 1e-6 });
+  MC = { pts: list, idx: 0, xmax, sps: spsFor(false) };
+  const run = () => {
+    if (gen !== mcGen) return;
+    const t0 = performance.now();
+    while (performance.now() - t0 < 35) {
+      while (MC.idx < MC.pts.length && MC.pts[MC.idx].skip) MC.idx++;
+      const p = MC.pts[MC.idx];
+      if (!p) break;
+      const r = simulate(MC_BLOCK, p.x, MC.sps, false);
+      p.errs += r.bitErr; p.bits += r.bits;
+      if (p.errs >= MC_ERRS || p.bits >= MC_MAXBITS) { p.done = true; MC.idx++; }
+    }
+    const p = MC.pts[MC.idx];
+    $('#mcStatus').textContent = p ? `Simulating Eb/N0 = ${fmt(p.x)} dB: ${p.errs} errors in ${sci(p.bits)} bits` : `Done: stops at ${MC_ERRS} errors or ${sci(MC_MAXBITS)} bits per point`;
+    drawBer(); updateTable();
+    if (p) mcTimer = setTimeout(run, 0);
+  };
+  mcTimer = setTimeout(run, 30);
+}
+
+/* ---------- text / UI ---------- */
+function updateText() {
+  const kb = kbits(), esn0 = S.ebn0 + 10 * Math.log10(kb);
+  const ber = D.bitErr / D.bits, ser = D.symErr / D.nDec;
+  $('#facts').innerHTML = [
+    `<span class="fact">k = <b>${kb}</b> bit/symbol</span>`,
+    `<span class="fact">E<sub>s</sub>/N<sub>0</sub> = <b>${esn0.toFixed(1)} dB</b></span>`,
+    `<span class="fact">theory BER = <b>${sci(berTheory(S.ebn0))}</b></span>`,
+    `<span class="fact ${D.bitErr ? 'err' : 'good'}">this block: <b>${D.bitErr}</b> bit errors / ${D.bits} bits (BER ${D.bitErr ? sci(ber) : '0'}), <b>${D.symErr}</b> symbol errors (SER ${D.symErr ? sci(ser) : '0'})</span>`
+  ].join('');
+  const fsk = S.mod === 'FSK';
+  $('#qLab').firstChild.textContent = fsk ? 'Received I/Q branches ' : 'Q branch ';
+  $('#qEq').innerHTML = fsk ? 'thin: r<sub>I</sub>(t), r<sub>Q</sub>(t) with noise · thick: transmitted cos φ(t), sin φ(t)'
+    : S.mod === 'PAM' ? 'y<sub>Q</sub>(t): noise only, ignored by the PAM detector' : S.mod === 'PSK' ? 'r<sub>Q</sub>(t) noisy, y<sub>Q</sub>(t) = r<sub>Q</sub>(t) ∗ p(−t) / E<sub>p</sub> (no thresholds: PSK decides on the angle of y<sub>I</sub> + j·y<sub>Q</sub>)' : 'r<sub>Q</sub>(t) noisy, y<sub>Q</sub>(t) = r<sub>Q</sub>(t) ∗ p(−t) / E<sub>p</sub>';
+  $('#mfTitle').textContent = fsk ? 'Correlator bank (non-coherent detection)' : 'Matched filter output and sampling';
+  $('#iLab').firstChild.textContent = fsk ? 'Correlator magnitudes ' : 'I branch ';
+  $('#iEq').innerHTML = fsk ? '|z<sub>i</sub>(t)| = |∫ r(τ)·e<sup>−j2πf<sub>i</sub>τ</sup>dτ| / T over the current symbol' : 'r<sub>I</sub>(t) noisy, y<sub>I</sub>(t) = r<sub>I</sub>(t) ∗ p(−t) / E<sub>p</sub>';
+  $('#legMf').innerHTML = fsk
+    ? `<span><i class="sw" style="background:var(--axis)"></i>all ${S.M} correlators</span><span><i class="sw" style="background:var(--ich)"></i>correlator of the transmitted tone</span><span><i class="dot" style="background:var(--ok)"></i>decision correct</span><span><i class="dot" style="background:var(--err)"></i>decision wrong</span>`
+    : `<span><i class="sw" style="background:var(--muted);opacity:.6"></i>received r(t) = s(t) + n(t)</span><span><i class="sw" style="background:var(--ich)"></i>matched filter output y(t)</span><span><i class="sw" style="background:var(--hi)"></i>decision thresholds</span><span><i class="dot" style="background:var(--ok)"></i>sample decided correctly</span><span><i class="dot" style="background:var(--err)"></i>sample in error</span>`;
+  $('#mfNote').textContent = fsk
+    ? 'Each correlator integrates over one symbol and is read at the end of it (t = (k+1)T). The receiver picks the tone with the largest magnitude, so the unknown carrier phase does not matter. Rx bits in red are wrong.'
+    : `The matched filter output is sampled at t = (k+1)T, the end of each symbol${S.pulse === 'rrc' ? ' (the filter delay of the truncated RRC is compensated)' : ''}. ${S.pulse === 'rrc' ? 'RRC at the transmitter and the receiver gives a raised-cosine overall response, so there is no ISI at the sampling instants.' : 'With a time-limited pulse there is no ISI.'} Rx bits in red are wrong.`;
+  $('#eyeTitle').textContent = fsk ? 'Eye diagram (frequency discriminator)' : 'Eye diagram';
+  $('#eyeNote').textContent = fsk
+    ? 'Instantaneous frequency of r(t) averaged over one symbol, overlaid every 2T around the sampling instant. Dashed lines lie halfway between the tones. It shows the eye; the decisions come from the correlator bank.'
+    : S.mod === 'PSK' ? 'Overlay of y_I(t) and y_Q(t) over 2T windows centred on the sampling instant (vertical line). The traces converge to the levels cos θ and sin θ. There are no horizontal thresholds because PSK decides on the angle.'
+    : `Overlay of y(t) over 2T windows centred on the sampling instant (vertical line). Dashed lines are the decision thresholds. The vertical opening at t = 0 is the noise margin.`;
+  $('#rxTitle').textContent = fsk ? 'Decision statistics' : 'Received constellation';
+  $('#rxCount').textContent = `${D.nDec} symbols`;
+  $('#legRx').innerHTML = `<span><i class="dot" style="background:var(--sig)"></i>correct decision</span><span><i class="dot" style="background:var(--err)"></i>symbol error</span>` + (fsk ? '' : `<span><i class="dot" style="border:1.5px solid var(--ink)"></i>ideal point</span><span><i class="sw" style="background:var(--hi)"></i>decision boundary</span>`);
+  $('#rxNote').textContent = fsk
+    ? 'M-FSK has no planar constellation. Each dot compares the correlator of the transmitted tone with the strongest wrong tone. Above the diagonal the receiver chooses the wrong tone.'
+    : S.mod === 'PSK' ? 'Samples (y_I, y_Q) at the decision instants. The receiver picks the phase sector (dashed rays) that contains the sample; the amplitude does not matter.'
+    : S.mod === 'PAM' ? 'Samples y(kT) on the complex plane. PAM decides on the real axis only, so the vertical spread (noise in quadrature) causes no errors.' : 'Samples (y_I, y_Q) at the decision instants. Each cloud is a Gaussian of variance N0/(2Ep) per axis around its ideal point.';
+  $('#legBer').innerHTML = `<span><i class="sw" style="background:var(--ink)"></i>theory${theoryExact() ? '' : ' (reference, not exact here)'}</span><span><i class="dot" style="background:var(--sig)"></i>Monte-Carlo (hollow: still running)</span><span><i class="sw" style="background:var(--hi)"></i>current E<sub>b</sub>/N<sub>0</sub></span><span><i class="dot" style="background:var(--hi);border-radius:1px;transform:rotate(45deg)"></i>BER of the block shown above</span>`;
+  const th = S.mod === 'PAM' ? 'P_b ≈ 2(1−1/M)/log2M · Q(√(6·log2M·Eb/N0/(M²−1)))'
+    : S.mod === 'QAM' ? 'P_b ≈ [1 − (1 − 2(1−1/√M)·Q(√(3·log2M·Eb/N0/(M−1))))²] / log2M'
+    : S.mod === 'PSK' ? (S.M <= 4 ? 'P_b = Q(√(2Eb/N0)) (exact for BPSK and Gray QPSK)' : 'P_b ≈ 2/log2M · Q(√(2·log2M·Eb/N0)·sin(π/M))')
+    : 'P_b = M/(2(M−1)) · Σ (−1)^(n+1) C(M−1,n)/(n+1) · exp(−n·log2M·Eb/N0/(n+1))';
+  $('#berNote').textContent = (S.mod === 'FSK'
+    ? `Theory: non-coherent orthogonal M-FSK, ${th}. It holds for the square pulse with integer h. ${theoryExact() ? '' : 'With these settings the tones are not orthogonal or the correlators do not match the shaped frequency, so the simulation is worse than the curve.'}`
+    : `Theory with Gray mapping (one bit error per symbol error): ${th}.`) + ' Monte-Carlo runs the same waveform receiver as above and stops each point at 200 bit errors or 10⁶ bits. Points below 10⁻⁶ are skipped.';
+}
+function syncControls() {
+  document.querySelectorAll('#modSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.mod));
+  document.querySelectorAll('#pulseSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.pulse));
+  $('#ordSeg').innerHTML = ORDERS[S.mod].map(m => `<button data-v="${m}" aria-pressed="${m === S.M}">${m}</button>`).join('');
+  $('#betaCtl').hidden = S.pulse !== 'rrc';
+  $('#hCtl').hidden = S.mod !== 'FSK';
+  $('#betaOut').textContent = S.beta.toFixed(2);
+  $('#hOut').textContent = S.h.toFixed(2);
+  $('#ebn0Out').textContent = S.ebn0.toFixed(1) + ' dB';
+  const G = D ? D.G : guard(), nsym = D ? D.seq.length : 600, st = $('#start');
+  st.min = G; st.max = nsym - G - S.nShow;
+  S.start = Math.max(G, Math.min(S.start, nsym - G - S.nShow)); st.value = S.start;
+  $('#nShow').value = S.nShow; $('#nShowOut').textContent = S.nShow; $('#startOut').textContent = S.start;
+}
+function runDisplay(newSeq) {
+  const nsym = Math.max(600, 4 * S.M), G = guard();
+  let seq = null;
+  if (!newSeq && D && D.seq.length === nsym && D.G === G && D.M === S.M && D.mod === S.mod) seq = D.seq;
+  else {
+    seq = Array.from({ length: nsym }, () => (Math.random() * S.M) | 0);
+    const perm = [...Array(S.M).keys()];
+    for (let i = perm.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+    perm.forEach((v, i) => { seq[G + i] = v; });
+    S.start = G;
+  }
+  D = simulate(nsym, S.ebn0, spsFor(true), true, seq);
+  D.M = S.M; D.mod = S.mod;
+}
+function drawAll() {
+  if (!D) return;
+  readColors();
+  drawMF(); drawEye(); drawRx(); drawBer();
+}
+function full({ regen = false, mc = false } = {}) {
+  if (regen) buildPoints();
+  runDisplay(regen);
+  syncControls(); updateText(); drawAll();
+  if (mc) { $('#berTable').innerHTML = ''; startMC(); } else updateTable();
+}
+
+let debounce = 0;
+const later = (fn, ms = 60) => { clearTimeout(debounce); debounce = setTimeout(fn, ms); };
+$('#modSeg').addEventListener('click', e => {
+  const v = e.target.closest('button')?.dataset.v; if (!v || v === S.mod) return;
+  S.mod = v; if (!ORDERS[v].includes(S.M)) S.M = DEF[v]; full({ regen: true, mc: true });
+});
+$('#ordSeg').addEventListener('click', e => {
+  const v = +e.target.closest('button')?.dataset.v; if (!v || v === S.M) return; S.M = v; full({ regen: true, mc: true });
+});
+$('#pulseSeg').addEventListener('click', e => {
+  const v = e.target.closest('button')?.dataset.v; if (!v || v === S.pulse) return; S.pulse = v; full({ mc: true });
+});
+$('#beta').addEventListener('input', e => { S.beta = +e.target.value; $('#betaOut').textContent = S.beta.toFixed(2); later(() => full({ mc: true }), 150); });
+$('#hIdx').addEventListener('input', e => { S.h = +e.target.value; $('#hOut').textContent = S.h.toFixed(2); later(() => full({ mc: true }), 150); });
+$('#ebn0').addEventListener('input', e => { S.ebn0 = +e.target.value; $('#ebn0Out').textContent = S.ebn0.toFixed(1) + ' dB'; later(() => full()); });
+$('#nShow').addEventListener('input', e => { S.nShow = +e.target.value; syncControls(); drawAll(); });
+$('#start').addEventListener('input', e => { S.start = +e.target.value; syncControls(); drawAll(); });
+$('#regen').addEventListener('click', () => full({ regen: true }));
+$('#mcRun').addEventListener('click', () => { $('#berTable').innerHTML = ''; startMC(); });
+
+let raf = 0;
+const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawAll); };
+new ResizeObserver(redraw).observe(document.querySelector('.wrap'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+if (document.fonts) document.fonts.ready.then(redraw);
+
+full({ regen: true, mc: true });
+})();
+</script>
+</body>
+</html>

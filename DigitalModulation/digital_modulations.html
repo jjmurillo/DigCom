@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Digital Modulation Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: control strip on top, oscilloscope-style time traces on the left, signal-space + spectrum on the right, message bits below */
+:root {
+  --bg: #eef2f4;
+  --panel: #ffffff;
+  --ink: #15212b;
+  --muted: #5b6b77;
+  --line: #d5dee4;
+  --grid: #e3e9ed;
+  --axis: #9aa9b4;
+  --slot: #f3f6f8;
+  --sig: #2350c8;
+  --ich: #0a7f86;
+  --qch: #b4387a;
+  --hi: #d48300;
+  --hi-soft: #fbecd2;
+  --btn: #e4eaee;
+  --font-ui: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1317; --panel: #141c22; --ink: #dce6ec; --muted: #8fa1ad; --line: #26323b;
+    --grid: #1f2a32; --axis: #4f606c; --slot: #18222a; --sig: #85a6ff; --ich: #3fcbd2;
+    --qch: #f27fb8; --hi: #ffb43c; --hi-soft: #3a2c12; --btn: #1d2830; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1317; --panel: #141c22; --ink: #dce6ec; --muted: #8fa1ad; --line: #26323b;
+  --grid: #1f2a32; --axis: #4f606c; --slot: #18222a; --sig: #85a6ff; --ich: #3fcbd2;
+  --qch: #f27fb8; --hi: #ffb43c; --hi-soft: #3a2c12; --btn: #1d2830; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-ui); }
+.wrap { max-width: 1320px; margin: 0 auto; padding-inline: 16px; padding-block: 20px 32px; display: flex; flex-direction: column; gap: 14px; }
+header h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.ctl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lbl, .ctl label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+output { font-family: var(--font-mono); color: var(--ink); text-transform: none; letter-spacing: 0; margin-left: 4px; }
+.seg { display: inline-flex; flex-wrap: wrap; background: var(--btn); border-radius: 8px; padding: 3px; gap: 2px; }
+.seg button { font: 500 0.86rem var(--font-ui); color: var(--ink); background: transparent; border: 0; border-radius: 6px; padding: 6px 11px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--sig); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.seg button:hover { color: var(--sig); }
+.seg.small button { padding: 4px 8px; font-size: 0.78rem; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--sig); outline-offset: 2px; }
+input[type=range] { width: 150px; accent-color: var(--sig); }
+.primary { font: 600 0.9rem var(--font-ui); background: var(--sig); color: var(--panel); border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; margin-left: auto; }
+.primary:hover { filter: brightness(1.08); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fact { font-family: var(--font-mono); font-size: 0.78rem; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--muted); }
+.fact b { color: var(--ink); font-weight: 600; }
+.fact.warn { border-color: var(--hi); color: var(--ink); }
+.main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 12px; min-width: 0; }
+.phead { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+.phead h2 { font-size: 0.95rem; font-weight: 700; margin: 0; }
+.phead .eq { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); }
+.phead .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.phead .tools label { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--muted); }
+.phead .tools input[type=range] { width: 110px; }
+canvas { display: block; width: 100%; }
+#cvWave { height: 250px; }
+#cvI, #cvQ { height: 150px; }
+#cvConst { aspect-ratio: 1 / 1; max-width: 100%; max-height: 420px; }
+#cvPsd { height: 250px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+.sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.note { font-size: 0.78rem; color: var(--muted); margin: 6px 0 0; max-width: 80ch; }
+.bits { display: flex; flex-wrap: wrap; gap: 6px; max-height: 260px; overflow-y: auto; padding: 2px; }
+.chip { display: flex; flex-direction: column; align-items: center; gap: 1px; font-family: var(--font-mono); background: var(--slot); border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; cursor: pointer; color: var(--ink); }
+.chip .b { font-size: 0.86rem; letter-spacing: 0.04em; }
+.chip .v { font-size: 0.7rem; color: var(--muted); }
+.chip .n { font-size: 0.6rem; color: var(--axis); }
+.chip.on { background: var(--hi-soft); border-color: var(--hi); }
+.chip.on .v { color: var(--ink); }
+.iq-label { font: 600 0.78rem var(--font-ui); margin: 8px 0 2px; display: flex; gap: 8px; align-items: baseline; }
+.iq-label span { font-family: var(--font-mono); font-weight: 400; color: var(--muted); font-size: 0.72rem; }
+@media (max-width: 960px) { .main { grid-template-columns: minmax(0, 1fr); } .primary { margin-left: 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Digital Modulation Lab</h1>
+    <p>Choose a modulation, its order and the shaping pulse. A random message containing every constellation point is generated and you can follow it through the waveform, the I/Q components, the signal space and the power spectral density.</p>
+  </header>
+
+  <section class="controls" aria-label="Modulation settings">
+    <div class="ctl"><span class="lbl">Modulation</span>
+      <div class="seg" id="modSeg">
+        <button data-v="PAM">PAM</button><button data-v="QAM">QAM</button><button data-v="PSK">PSK</button><button data-v="FSK">FSK</button>
+      </div></div>
+    <div class="ctl"><span class="lbl">Order M</span><div class="seg" id="ordSeg"></div></div>
+    <div class="ctl"><span class="lbl">Shaping pulse</span>
+      <div class="seg" id="pulseSeg">
+        <button data-v="rect">Square</button><button data-v="hsin">Half sine</button><button data-v="rrc">Root raised cosine</button>
+      </div></div>
+    <div class="ctl" id="alphaCtl"><label for="alpha">Roll-off β<output id="alphaOut"></output></label>
+      <input id="alpha" type="range" min="0.05" max="1" step="0.05" value="0.35"></div>
+    <div class="ctl" id="hCtl"><label for="hIdx">Mod. index h = Δf/Rs<output id="hOut"></output></label>
+      <input id="hIdx" type="range" min="0.5" max="2" step="0.25" value="1"></div>
+    <div class="ctl"><label for="fc">Carrier f<sub>c</sub>/R<sub>s</sub><output id="fcOut"></output></label>
+      <input id="fc" type="range" min="1" max="10" step="0.5" value="4"></div>
+    <button class="primary" id="regen">New random bits</button>
+  </section>
+
+  <div class="facts" id="facts"></div>
+
+  <div class="main">
+    <div class="col">
+      <section class="panel">
+        <div class="phead">
+          <h2>Modulated signal s(t)</h2>
+          <div class="tools">
+            <label for="nShow">Symbols shown <output id="nShowOut"></output><input id="nShow" type="range" min="2" max="16" step="1" value="8"></label>
+            <label for="start">First symbol <output id="startOut"></output><input id="start" type="range" min="0" max="8" step="1" value="0"></label>
+          </div>
+        </div>
+        <div class="phead"><span class="eq" id="eqWave">s(t) = I(t)·cos(2πf<sub>c</sub>t) − Q(t)·sin(2πf<sub>c</sub>t)</span></div>
+        <canvas id="cvWave" aria-label="Modulated waveform with bits and symbols"></canvas>
+        <div class="legend" id="legWave"></div>
+      </section>
+      <section class="panel">
+        <div class="phead"><h2>In-phase and quadrature components</h2><span class="eq">time axis in symbol periods T = 1/R<sub>s</sub></span>
+          <div class="tools"><label for="mfShow" id="mfLabel"><input type="checkbox" id="mfShow"> After receiver RRC matched filter</label></div></div>
+        <div class="iq-label" style="color:var(--ich)">I(t) <span id="iEq"></span></div>
+        <canvas id="cvI" aria-label="In-phase waveform"></canvas>
+        <div class="iq-label" style="color:var(--qch)">Q(t) <span id="qEq"></span></div>
+        <canvas id="cvQ" aria-label="Quadrature waveform"></canvas>
+        <p class="note" id="iqNote"></p>
+      </section>
+    </div>
+    <div class="col">
+      <section class="panel">
+        <div class="phead"><h2 id="constTitle">Constellation</h2>
+          <div class="tools"><label for="traj"><input type="checkbox" id="traj" checked> I/Q trajectory</label></div></div>
+        <canvas id="cvConst" aria-label="Constellation diagram"></canvas>
+        <p class="note" id="constNote"></p>
+      </section>
+      <section class="panel">
+        <div class="phead"><h2>Power spectral density</h2>
+          <div class="seg small" id="psdSeg"><button data-v="base">Complex envelope</button><button data-v="pass">Bandpass s(t)</button></div></div>
+        <canvas id="cvPsd" aria-label="Power spectral density"></canvas>
+        <p class="note" id="psdNote"></p>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="phead"><h2>Message bits</h2><span class="eq" id="bitsInfo"></span></div>
+    <div class="bits" id="bits"></div>
+    <p class="note">Highlighted symbols are the ones on screen. Click any symbol to move the time window there.</p>
+  </section>
+</div>
+
+<script>
+(() => {
+const SPS = 96, NPSD = 1024, NFFT = 4096, RRC_SPAN = 6;
+const ORDERS = { PAM: [2, 4, 8, 16], QAM: [4, 16, 64, 256], PSK: [2, 4, 8, 16, 32], FSK: [2, 4, 8, 16] };
+const DEF = { PAM: 4, QAM: 16, PSK: 8, FSK: 4 };
+const S = { mod: 'QAM', M: 16, pulse: 'rrc', alpha: 0.35, h: 1, fc: 4, nShow: 8, start: 0, traj: true, psdView: 'base', mf: true };
+let pts = [], seq = [], lead = [], L = 16, sig = null;
+const $ = s => document.querySelector(s);
+const MINUS = '−';
+
+/* ---------- mapping ---------- */
+const gray = i => i ^ (i >> 1);
+const bin = (v, n) => v.toString(2).padStart(n, '0');
+const kbits = () => Math.round(Math.log2(S.M));
+const sgn = v => (v < 0 ? MINUS : '+') + Math.abs(v);
+const pskOffset = () => S.M === 4 ? Math.PI / 4 : 0;
+function pskLevels() {
+  if (S.M > 8) return [-1, -0.5, 0, 0.5, 1];
+  return [...new Set(pts.map(p => +p.I.toFixed(3)))].sort((a, b) => a - b);
+}
+function buildPoints() {
+  const M = S.M, kb = kbits();
+  pts = [];
+  if (S.mod === 'PSK') {
+    const off = pskOffset();
+    for (let i = 0; i < M; i++) {
+      const th = off + 2 * Math.PI * i / M;
+      pts.push({ I: +Math.cos(th).toFixed(12), Q: +Math.sin(th).toFixed(12), deg: th * 180 / Math.PI, idx: i, bits: bin(gray(i), kb) });
+    }
+  } else if (S.mod === 'QAM') {
+    const m = Math.round(Math.sqrt(M)), hb = kb / 2;
+    for (let i = 0; i < m; i++) for (let q = 0; q < m; q++)
+      pts.push({ I: 2 * i - (m - 1), Q: 2 * q - (m - 1), bits: bin(gray(i), hb) + bin(gray(q), hb) });
+  } else {
+    for (let i = 0; i < M; i++) pts.push({ I: 2 * i - (M - 1), Q: 0, a: 2 * i - (M - 1), idx: i, bits: bin(gray(i), kb) });
+  }
+}
+function symLabel(p) {
+  if (S.mod === 'PAM') return sgn(p.I);
+  if (S.mod === 'QAM') return sgn(p.I) + (p.Q < 0 ? MINUS : '+') + Math.abs(p.Q) + 'j';
+  if (S.mod === 'PSK') return +p.deg.toFixed(1) + '°';
+  return 'f' + p.idx;
+}
+function newBits() {
+  L = Math.max(S.M, 16);
+  const perm = [...Array(S.M).keys()];
+  for (let i = perm.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  seq = perm;
+  while (seq.length < NPSD) seq.push(Math.floor(Math.random() * S.M));
+  lead = Array.from({ length: 2 * RRC_SPAN }, () => Math.floor(Math.random() * S.M));
+  S.start = 0;
+}
+
+/* ---------- pulses ---------- */
+function rrc(t, a) {
+  if (Math.abs(t) < 1e-9) return 1 - a + 4 * a / Math.PI;
+  if (Math.abs(Math.abs(t) - 1 / (4 * a)) < 1e-6)
+    return a / Math.SQRT2 * ((1 + 2 / Math.PI) * Math.sin(Math.PI / (4 * a)) + (1 - 2 / Math.PI) * Math.cos(Math.PI / (4 * a)));
+  return (Math.sin(Math.PI * t * (1 - a)) + 4 * a * t * Math.cos(Math.PI * t * (1 + a))) / (Math.PI * t * (1 - (4 * a * t) ** 2));
+}
+function pulseTaps() {
+  let n0, n1, f;
+  if (S.pulse === 'rect') { n0 = 0; n1 = SPS - 1; f = () => 1; }
+  else if (S.pulse === 'hsin') { n0 = 0; n1 = SPS - 1; f = t => Math.sin(Math.PI * t); }
+  else { const p0 = rrc(0, S.alpha); n0 = -RRC_SPAN * SPS + SPS / 2; n1 = RRC_SPAN * SPS + SPS / 2; f = t => rrc(t - 0.5, S.alpha) / p0; }
+  const taps = new Float64Array(n1 - n0 + 1);
+  for (let i = 0; i < taps.length; i++) taps[i] = f((n0 + i) / SPS);
+  return { taps, n0 };
+}
+const fcEff = () => S.mod === 'FSK' ? Math.max(S.fc, (S.M - 1) * S.h / 2 * (S.pulse === 'hsin' ? Math.PI / 2 : 1.1) + 1) : S.fc;
+
+/* ---------- FFT / Welch ---------- */
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), half = len >> 1;
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let j = 0; j < half; j++) {
+        const a = i + j, b = a + half;
+        const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+const HANN = Float64Array.from({ length: NFFT }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / NFFT));
+function welch(xr, xi) {
+  const acc = new Float64Array(NFFT), re = new Float64Array(NFFT), im = new Float64Array(NFFT);
+  for (let st = 0; st + NFFT <= xr.length; st += NFFT / 2) {
+    for (let i = 0; i < NFFT; i++) { re[i] = xr[st + i] * HANN[i]; im[i] = xi ? xi[st + i] * HANN[i] : 0; }
+    fft(re, im);
+    for (let i = 0; i < NFFT; i++) acc[i] += re[i] * re[i] + im[i] * im[i];
+  }
+  return acc;
+}
+
+/* ---------- signal generation ---------- */
+function compute() {
+  // RRC pulses extend RRC_SPAN symbols to each side, so the message is preceded by random lead-in symbols
+  // (transmitter tails + receiver filter memory). The arrays used below start at the first message symbol.
+  const PRE = S.pulse === 'rrc' ? 2 * RRC_SPAN : 0, off = PRE * SPS;
+  const ext = lead.slice(lead.length - PRE).concat(seq);
+  const N = seq.length * SPS, NE = ext.length * SPS, IE = new Float64Array(NE), QE = new Float64Array(NE);
+  const { taps, n0 } = pulseTaps();
+  let fd = null;
+  if (S.mod !== 'FSK') {
+    for (let s = 0; s < ext.length; s++) {
+      const p = pts[ext[s]], base = s * SPS + n0;
+      for (let j = 0; j < taps.length; j++) {
+        const n = base + j;
+        if (n < 0 || n >= NE) continue;
+        IE[n] += p.I * taps[j]; QE[n] += p.Q * taps[j];
+      }
+    }
+  } else {
+    let area = 0; for (const t of taps) area += t; area /= SPS;
+    const fdE = new Float64Array(NE);
+    for (let s = 0; s < ext.length; s++) {
+      const amp = pts[ext[s]].a * S.h / 2 / area, base = s * SPS + n0;
+      for (let j = 0; j < taps.length; j++) { const n = base + j; if (n >= 0 && n < NE) fdE[n] += amp * taps[j]; }
+    }
+    let ph = 0;
+    for (let n = 0; n < NE; n++) { ph += 2 * Math.PI * fdE[n] / SPS; if (ph > Math.PI) ph -= 2 * Math.PI; else if (ph < -Math.PI) ph += 2 * Math.PI; IE[n] = Math.cos(ph); QE[n] = Math.sin(ph); }
+    fd = fdE.subarray(off);
+  }
+  const I = IE.subarray(off), Q = QE.subarray(off);
+  const fc = fcEff(), x = new Float64Array(N);
+  for (let n = 0; n < N; n++) { const w = 2 * Math.PI * fc * n / SPS; x[n] = I[n] * Math.cos(w) - Q[n] * Math.sin(w); }
+  sig = { I, Q, x, fd, fc, psdBase: welch(I, Q), psdPass: welch(x, null) };
+  if (S.pulse === 'rrc' && S.mod !== 'FSK') {
+    // receiver matched filter p(-t): RRC * RRC = raised cosine, a Nyquist pulse (no ISI at the symbol centres)
+    let e = 0; for (const t of taps) e += t * t;
+    const jc = SPS / 2 - n0, yI = new Float64Array(N), yQ = new Float64Array(N), end = Math.min(N, (L + 1) * SPS);
+    for (let n = 0; n < end; n++) {
+      let a = 0, b = 0;
+      for (let j = 0; j < taps.length; j++) { const m = n + off + j - jc; if (m < 0 || m >= NE) continue; a += IE[m] * taps[j]; b += QE[m] * taps[j]; }
+      yI[n] = a / e; yQ[n] = b / e;
+    }
+    sig.yI = yI; sig.yQ = yQ;
+  }
+}
+
+/* ---------- drawing helpers ---------- */
+function prep(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  const w = Math.max(10, r.width), h = Math.max(10, r.height);
+  const W = Math.round(w * d), H = Math.round(h * d);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const c = cv.getContext('2d');
+  c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+  return { c, w, h };
+}
+let C = {};
+function readColors() {
+  const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue('--' + n).trim();
+  C = { ink: g('ink'), muted: g('muted'), grid: g('grid'), axis: g('axis'), slot: g('slot'), sig: g('sig'), i: g('ich'), q: g('qch'), hi: g('hi'), panel: g('panel'), line: g('line') };
+}
+const MONO = '"JetBrains Mono", ui-monospace, Menlo, monospace';
+function ticks(lo, hi, n) {
+  const step0 = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(step0)), r = step0 / mag;
+  const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag, out = [];
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+const fmt = v => (Math.abs(v) < 1e-9 ? '0' : (v < 0 ? MINUS : '') + String(+Math.abs(v).toFixed(2)));
+function line(c, x1, y1, x2, y2) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
+
+/* ---------- time plots ---------- */
+function drawTime(cv, o) {
+  const { c, w, h } = prep(cv);
+  const top = o.labels ? 46 : 8, bot = 20, left = 42, right = 10, pw = w - left - right, ph = h - top - bot;
+  const a = S.start, b = S.start + S.nShow, N = sig.I.length;
+  const X = t => left + (t - a) / (b - a) * pw, Y = v => top + ph / 2 - v / o.ymax * ph / 2;
+  const cw = pw / S.nShow;
+  for (let k = a; k < b; k++) if ((k - a) % 2) { c.fillStyle = C.slot; c.fillRect(X(k), top, cw, ph); }
+  c.font = `10px ${MONO}`; c.textAlign = 'right'; c.textBaseline = 'middle';
+  const yl = o.levels || ticks(-o.ymax * 0.95, o.ymax * 0.95, 4);
+  c.lineWidth = 1;
+  for (const v of yl) {
+    c.strokeStyle = C.grid; c.setLineDash([3, 3]); line(c, left, Y(v), left + pw, Y(v)); c.setLineDash([]);
+    c.fillStyle = C.muted; c.fillText(fmt(v), left - 6, Y(v));
+  }
+  c.strokeStyle = C.axis; line(c, left, Y(0), left + pw, Y(0));
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  const every = cw < 24 ? 2 : 1;
+  for (let k = a; k <= b; k++) {
+    c.strokeStyle = C.grid; line(c, X(k), top, X(k), top + ph);
+    if ((k - a) % every === 0) { c.fillStyle = C.muted; c.fillText(String(k), X(k), top + ph + 5); }
+  }
+  c.save(); c.beginPath(); c.rect(left, top, pw, ph); c.clip();
+  for (const s of o.series) {
+    c.strokeStyle = s.color; c.lineWidth = s.width || 1.6; c.globalAlpha = s.alpha || 1; c.setLineDash(s.dash || []);
+    c.beginPath();
+    for (let n = a * SPS; n <= Math.min(b * SPS, N - 1); n++) {
+      const x = X(n / SPS), y = Y(s.f ? s.f(n) : s.data[n]);
+      n === a * SPS ? c.moveTo(x, y) : c.lineTo(x, y);
+    }
+    c.stroke(); c.globalAlpha = 1; c.setLineDash([]);
+  }
+  if (o.dots) {
+    for (let k = a; k < b; k++) {
+      const n = k * SPS + SPS / 2; if (n >= N) continue;
+      c.fillStyle = o.dots; c.beginPath(); c.arc(X(k + 0.5), Y((o.dotData || o.series[0].data)[n]), 3.2, 0, 2 * Math.PI); c.fill();
+      c.strokeStyle = C.panel; c.lineWidth = 1; c.stroke();
+    }
+  }
+  c.restore();
+  if (o.labels) {
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    for (let k = a; k < b; k++) {
+      const p = pts[seq[k]], cx = X(k + 0.5);
+      const fb = Math.min(13, (cw - 4) / (p.bits.length * 0.62));
+      if (fb >= 6.5) { c.font = `600 ${fb.toFixed(1)}px ${MONO}`; c.fillStyle = C.ink; c.fillText(p.bits, cx, top - 24); }
+      const lab = symLabel(p), fs = Math.min(11.5, (cw - 4) / (lab.length * 0.62));
+      if (fs >= 6.5) { c.font = `${fs.toFixed(1)}px ${MONO}`; c.fillStyle = C.hi; c.fillText(lab, cx, top - 8); }
+    }
+  }
+}
+function windowMax(arr, pad) {
+  let m = 0; const a = S.start * SPS, b = Math.min((S.start + S.nShow) * SPS, arr.length - 1);
+  for (let n = a; n <= b; n++) m = Math.max(m, Math.abs(arr[n]));
+  return m * pad;
+}
+
+/* ---------- constellation ---------- */
+const useMF = () => S.mf && S.pulse === 'rrc' && S.mod !== 'FSK' && sig.yI;
+const trajI = () => useMF() ? sig.yI : sig.I, trajQ = () => useMF() ? sig.yQ : sig.Q;
+function drawConst() {
+  const cv = $('#cvConst'), { c, w, h } = prep(cv);
+  const used = new Set(seq.slice(S.start, S.start + S.nShow));
+  const kb = kbits();
+  if (S.mod === 'FSK') return drawFskConst(c, w, h, used);
+  if (S.mod === 'PSK') return drawPskConst(c, w, h, used, kb);
+  const m = S.mod === 'QAM' ? Math.sqrt(S.M) - 1 : S.M - 1;
+  let R = m + 1;
+  if (S.traj) R = Math.max(R, windowMax(trajI(), 1.05), windowMax(trajQ(), 1.05));
+  const size = Math.min(w, h), cx = w / 2, cy = h / 2, sc = (size / 2 - 22) / R;
+  const X = v => cx + v * sc, Y = v => cy - v * sc;
+  const levels = []; for (let v = -m; v <= m; v += 2) levels.push(v);
+  c.lineWidth = 1; c.strokeStyle = C.grid;
+  for (const v of levels) {
+    line(c, X(v), Y(-R), X(v), Y(R));
+    if (S.mod === 'QAM') line(c, X(-R), Y(v), X(R), Y(v));
+  }
+  c.strokeStyle = C.axis; line(c, X(-R), cy, X(R), cy); line(c, cx, Y(-R), cx, Y(R));
+  c.fillStyle = C.muted; c.font = `600 11px ${MONO}`; c.textAlign = 'right'; c.textBaseline = 'bottom';
+  c.fillText('I', X(R), cy - 4); c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('Q', cx + 5, Y(R));
+  c.font = `10px ${MONO}`; c.textAlign = 'center'; c.textBaseline = 'top';
+  const lv = m > 7 ? levels.filter((_, i) => i % 2 === 0) : levels;
+  for (const v of lv) if (v) c.fillText(fmt(v), X(v), cy + 4 + (S.mod === 'PAM' ? 20 : 0));
+  if (S.traj) {
+    c.save(); c.beginPath(); c.rect(0, 0, w, h); c.clip();
+    const TI = trajI(), TQ = trajQ();
+    c.strokeStyle = C.sig; c.globalAlpha = 0.55; c.lineWidth = 1.3; c.beginPath();
+    const a = S.start * SPS, b = Math.min((S.start + S.nShow) * SPS, sig.I.length - 1);
+    for (let n = a; n <= b; n++) { const x = X(TI[n]), y = Y(TQ[n]); n === a ? c.moveTo(x, y) : c.lineTo(x, y); }
+    c.stroke(); c.globalAlpha = 1;
+    for (let k = S.start; k < S.start + S.nShow; k++) {
+      const n = k * SPS + SPS / 2;
+      c.fillStyle = C.sig; c.beginPath(); c.arc(X(TI[n]), Y(TQ[n]), 2.4, 0, 2 * Math.PI); c.fill();
+    }
+    c.restore();
+  }
+  const spacing = 2 * sc, fsz = Math.min(11, (spacing - 3) / (kb * 0.62));
+  pts.forEach((p, i) => {
+    const on = used.has(i), r = on ? 5.5 : 4;
+    c.beginPath(); c.arc(X(p.I), Y(p.Q), r, 0, 2 * Math.PI);
+    c.fillStyle = on ? C.hi : C.panel; c.fill(); c.lineWidth = 1.5; c.strokeStyle = on ? C.hi : C.ink; c.stroke();
+    if (fsz >= 6) {
+      c.font = `${on ? 600 : 400} ${fsz.toFixed(1)}px ${MONO}`; c.fillStyle = on ? C.ink : C.muted;
+      c.textAlign = 'center'; c.textBaseline = 'top';
+      c.fillText(p.bits, X(p.I), Y(p.Q) + 7);
+    }
+  });
+}
+function drawPskConst(c, w, h, used, kb) {
+  let R = 1.45;
+  if (S.traj) R = Math.max(R, windowMax(trajI(), 1.05), windowMax(trajQ(), 1.05));
+  const size = Math.min(w, h), cx = w / 2, cy = h / 2, sc = (size / 2 - 14) / R;
+  const X = v => cx + v * sc, Y = v => cy - v * sc;
+  c.lineWidth = 1; c.strokeStyle = C.axis; line(c, X(-R), cy, X(R), cy); line(c, cx, Y(-R), cx, Y(R));
+  c.strokeStyle = C.grid; c.setLineDash([3, 3]); c.beginPath(); c.arc(cx, cy, sc, 0, 2 * Math.PI); c.stroke(); c.setLineDash([]);
+  c.fillStyle = C.muted; c.font = `600 11px ${MONO}`; c.textAlign = 'right'; c.textBaseline = 'bottom';
+  c.fillText('I', X(R), cy - 4); c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('Q', cx + 5, Y(R));
+  c.font = `10px ${MONO}`; c.textAlign = 'center'; c.textBaseline = 'top';
+  c.fillText('1', X(1), cy + 4); c.fillText(MINUS + '1', X(-1), cy + 4);
+  if (S.traj) {
+    const TI = trajI(), TQ = trajQ();
+    c.strokeStyle = C.sig; c.globalAlpha = 0.55; c.lineWidth = 1.3; c.beginPath();
+    const a = S.start * SPS, b = Math.min((S.start + S.nShow) * SPS, sig.I.length - 1);
+    for (let n = a; n <= b; n++) { const x = X(TI[n]), y = Y(TQ[n]); n === a ? c.moveTo(x, y) : c.lineTo(x, y); }
+    c.stroke(); c.globalAlpha = 1;
+    for (let k = S.start; k < S.start + S.nShow; k++) {
+      const n = k * SPS + SPS / 2;
+      c.fillStyle = C.sig; c.beginPath(); c.arc(X(TI[n]), Y(TQ[n]), 2.4, 0, 2 * Math.PI); c.fill();
+    }
+  }
+  const fsz = Math.min(11, (2 * Math.PI * sc / S.M - 2) / (kb * 0.62) + 2);
+  pts.forEach((p, i) => {
+    const on = used.has(i);
+    c.beginPath(); c.arc(X(p.I), Y(p.Q), on ? 5.5 : 4, 0, 2 * Math.PI);
+    c.fillStyle = on ? C.hi : C.panel; c.fill(); c.lineWidth = 1.5; c.strokeStyle = on ? C.hi : C.ink; c.stroke();
+    if (fsz >= 6) {
+      c.font = `${on ? 600 : 400} ${fsz.toFixed(1)}px ${MONO}`; c.fillStyle = on ? C.ink : C.muted;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      const rl = 1 + (kb * fsz * 0.34 + 10) / sc;
+      c.fillText(p.bits, X(p.I * rl), Y(p.Q * rl));
+    }
+  });
+}
+function drawFskConst(c, w, h, used) {
+  const left = 20, right = 20, base = h * 0.62, top = h * 0.12;
+  const half = (S.M - 1) * S.h / 2, R = half + S.h * 0.75;
+  const X = f => left + (f + R) / (2 * R) * (w - left - right);
+  c.strokeStyle = C.axis; c.lineWidth = 1; line(c, X(-R), base, X(R), base);
+  c.font = `600 11px ${MONO}`; c.fillStyle = C.muted; c.textAlign = 'right'; c.textBaseline = 'bottom';
+  c.fillText('f − fc  [Rs]', X(R), base - 4 - (base - top) * 0);
+  c.strokeStyle = C.grid; c.setLineDash([3, 3]); line(c, X(0), top - 6, X(0), base); c.setLineDash([]);
+  const cell = (w - left - right) * S.h / (2 * R), fsz = Math.min(11, (cell - 3) / (kbits() * 0.62));
+  pts.forEach((p, i) => {
+    const f = p.a * S.h / 2, on = used.has(i), x = X(f);
+    c.strokeStyle = on ? C.hi : C.ink; c.lineWidth = on ? 2.5 : 1.5; line(c, x, base, x, top + 14);
+    c.beginPath(); c.arc(x, top + 14, on ? 5.5 : 4, 0, 2 * Math.PI); c.fillStyle = on ? C.hi : C.panel; c.fill(); c.stroke();
+    c.textAlign = 'center'; c.textBaseline = 'top';
+    if (fsz >= 6) {
+      c.font = `${on ? 600 : 400} ${fsz.toFixed(1)}px ${MONO}`; c.fillStyle = on ? C.ink : C.muted;
+      c.fillText(p.bits, x, base + 8);
+      c.fillText('f' + p.idx, x, base + 10 + fsz * 1.3);
+      c.fillText(fmt(f), x, base + 12 + fsz * 2.6);
+    }
+  });
+}
+
+/* ---------- PSD ---------- */
+function drawPsd() {
+  const cv = $('#cvPsd'), { c, w, h } = prep(cv);
+  const left = 44, right = 12, top = 10, bot = 32, pw = w - left - right, ph = h - top - bot;
+  const base = S.psdView === 'base', fc = sig.fc;
+  const span = S.mod === 'FSK' ? (S.M - 1) * S.h / 2 * (S.pulse === 'hsin' ? 1.4 : 1) + 3 : 4;
+  const xr = base ? [-span, span] : [0, fc + span];
+  const P = base ? sig.psdBase : sig.psdPass, df = SPS / NFFT;
+  const F = [], V = [];
+  if (base) for (let i = 0; i < NFFT; i++) { const k = (i + NFFT / 2) % NFFT; F.push((k < NFFT / 2 ? k : k - NFFT) * df); V.push(P[k]); }
+  else for (let k = 0; k <= NFFT / 2; k++) { F.push(k * df); V.push(P[k]); }
+  let mx = 0; for (let i = 0; i < F.length; i++) if (F[i] >= xr[0] && F[i] <= xr[1]) mx = Math.max(mx, V[i]);
+  const YMIN = -70, X = f => left + (f - xr[0]) / (xr[1] - xr[0]) * pw, Y = d => top + (0 - d) / (0 - YMIN) * ph;
+  c.font = `10px ${MONO}`; c.lineWidth = 1;
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (let d = 0; d >= YMIN; d -= 10) { c.strokeStyle = C.grid; line(c, left, Y(d), left + pw, Y(d)); c.fillStyle = C.muted; c.fillText(String(d).replace('-', MINUS), left - 6, Y(d)); }
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  for (const f of ticks(xr[0], xr[1], Math.max(4, Math.floor(pw / 60)))) { c.strokeStyle = C.grid; line(c, X(f), top, X(f), top + ph); c.fillStyle = C.muted; c.fillText(fmt(f), X(f), top + ph + 5); }
+  c.textAlign = 'right'; c.fillStyle = C.muted; c.fillText('f / Rs', left + pw, top + ph + 18);
+  c.save(); c.translate(11, top + ph / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText('dB', 0, 0); c.restore();
+  // markers
+  const off = base ? 0 : fc, marks = [];
+  if (S.mod !== 'FSK') {
+    const b = S.pulse === 'rrc' ? (1 + S.alpha) / 2 : S.pulse === 'rect' ? 1 : 1.5;
+    const lab = S.pulse === 'rrc' ? '(1+β)/2' : 'first null';
+    marks.push([off - b, ''], [off + b, lab]);
+  } else pts.forEach(p => marks.push([off + p.a * S.h / 2, '']));
+  c.save(); c.beginPath(); c.rect(left, top, pw, ph); c.clip();
+  c.strokeStyle = C.hi; c.setLineDash([4, 3]); c.globalAlpha = 0.8;
+  for (const [f] of marks) if (f >= xr[0] && f <= xr[1]) line(c, X(f), top, X(f), top + ph);
+  if (!base) { c.strokeStyle = C.axis; line(c, X(fc), top, X(fc), top + ph); }
+  c.setLineDash([]); c.globalAlpha = 1;
+  // curve
+  c.beginPath(); let started = false;
+  for (let i = 0; i < F.length; i++) {
+    if (F[i] < xr[0] - df || F[i] > xr[1] + df) continue;
+    const d = Math.max(YMIN, 10 * Math.log10(V[i] / mx + 1e-12)), x = X(F[i]), y = Y(d);
+    if (!started) { c.moveTo(x, Y(YMIN)); c.lineTo(x, y); started = true; } else c.lineTo(x, y);
+  }
+  c.lineTo(X(xr[1]), Y(YMIN)); c.closePath();
+  c.fillStyle = C.sig; c.globalAlpha = 0.13; c.fill(); c.globalAlpha = 1;
+  c.beginPath(); started = false;
+  for (let i = 0; i < F.length; i++) {
+    if (F[i] < xr[0] - df || F[i] > xr[1] + df) continue;
+    const d = Math.max(YMIN, 10 * Math.log10(V[i] / mx + 1e-12));
+    started ? c.lineTo(X(F[i]), Y(d)) : (c.moveTo(X(F[i]), Y(d)), started = true);
+  }
+  c.strokeStyle = C.sig; c.lineWidth = 1.4; c.stroke();
+  c.restore();
+  c.font = `10px ${MONO}`; c.fillStyle = C.hi; c.textAlign = 'left'; c.textBaseline = 'top';
+  for (const [f, lab] of marks) if (lab && f >= xr[0] && f <= xr[1]) c.fillText(lab, X(f) + 4, top + 4);
+  if (!base) { c.fillStyle = C.muted; c.fillText('fc', X(fc) + 4, top + 18); }
+}
+
+/* ---------- text / UI ---------- */
+function updateText() {
+  const kb = kbits(), fc = sig.fc;
+  const facts = [
+    `<span class="fact">k = log<sub>2</sub>M = <b>${kb}</b> bit/symbol</span>`,
+    `<span class="fact">R<sub>b</sub> = <b>${kb}·R<sub>s</sub></b></span>`,
+    `<span class="fact">Gray mapping</span>`,
+    `<span class="fact">message: <b>${L}</b> symbols = <b>${L * kb}</b> bits</span>`,
+    `<span class="fact">f<sub>c</sub> = <b>${fmt(fc)}</b>·R<sub>s</sub></span>`
+  ];
+  if (S.mod === 'FSK') facts.push(`<span class="fact">tone spacing Δf = <b>${fmt(S.h)}</b>·R<sub>s</sub></span>`);
+  if (S.mod === 'FSK' && fc > S.fc) facts.push(`<span class="fact warn">carrier raised to ${fmt(fc)}·R<sub>s</sub> so every tone stays above 0 Hz</span>`);
+  $('#facts').innerHTML = facts.join('');
+  const leg = [`<span><i class="sw" style="background:var(--sig)"></i>s(t)</span>`];
+  if (S.mod !== 'FSK') leg.push(`<span><i class="sw" style="background:var(--axis)"></i>envelope ±|I(t)+jQ(t)|</span>`);
+  leg.push(`<span><b style="font-family:var(--font-mono)">0110</b> bits of the symbol</span>`, `<span style="color:var(--hi);font-family:var(--font-mono)">${S.mod === 'QAM' ? '+3−1j' : S.mod === 'PAM' ? '+3' : S.mod === 'PSK' ? '135°' : 'f2'}</span><span>${S.mod === 'FSK' ? 'transmitted tone' : 'symbol value'}</span>`);
+  $('#legWave').innerHTML = leg.join('');
+  $('#eqWave').innerHTML = S.mod === 'FSK'
+    ? 's(t) = cos(2πf<sub>c</sub>t + φ(t)),  φ(t) = 2π·(h/2)·R<sub>s</sub>∫Σ a<sub>k</sub>g(τ−kT)dτ'
+    : S.mod === 'PAM' ? 's(t) = I(t)·cos(2πf<sub>c</sub>t),  I(t) = Σ a<sub>k</sub>·p(t−kT)'
+    : S.mod === 'PSK' ? 's(t) = Σ p(t−kT)·cos(2πf<sub>c</sub>t + θ<sub>k</sub>),  θ<sub>k</sub> = 2πi/M' + (S.M === 4 ? ' + π/4' : '')
+    : 's(t) = I(t)·cos(2πf<sub>c</sub>t) − Q(t)·sin(2πf<sub>c</sub>t)';
+  $('#iEq').textContent = S.mod === 'FSK' ? '= cos φ(t)' : S.mod === 'PSK' ? 'Σ cos θ_k · p(t − kT)' : 'Σ a_I,k · p(t − kT)';
+  $('#qEq').textContent = S.mod === 'FSK' ? '= sin φ(t)' : S.mod === 'PSK' ? 'Σ sin θ_k · p(t − kT)' : S.mod === 'PAM' ? '= 0 for PAM (one dimension)' : 'Σ a_Q,k · p(t − kT)';
+  $('#constTitle').textContent = S.mod === 'FSK' ? 'Signal set (tone frequencies)' : 'Constellation';
+  $('#constNote').textContent = S.mod === 'FSK'
+    ? `M-FSK symbols are orthogonal tones, one dimension each, so they cannot be drawn as points on a plane. Each stem is a tone at f_c + a·h·R_s/2 with a ∈ {±1, ±3, …}.`
+    : `Orange points are the symbols in the time window. ${S.traj ? (useMF() ? 'The blue line is the path after the receiver matched filter; its dots are the symbol-centre samples.' : 'The blue line is the path of I(t) + jQ(t); its dots are the symbol-centre samples.') : ''}`;
+  $('#traj').closest('label').hidden = S.mod === 'FSK';
+  const pn = { rect: 'square pulse: sinc² spectrum, first null at R_s', hsin: 'half-sine pulse: faster side-lobe decay, first null at 1.5·R_s', rrc: `root raised cosine: band-limited to (1+β)·R_s/2 = ${fmt((1 + S.alpha) / 2)}·R_s` }[S.pulse];
+  $('#psdNote').textContent = S.mod === 'FSK'
+    ? `Welch estimate over ${NPSD} random symbols. Dashed lines mark the ${S.M} tones. In FSK the pulse shapes the instantaneous frequency (continuous phase), so smoother pulses give a narrower spectrum.`
+    : `Welch estimate over ${NPSD} random symbols, normalised to 0 dB. ${pn}.`;
+  $('#iqNote').textContent = S.mod === 'FSK' ? 'For FSK, I(t) and Q(t) are the cosine and sine of the phase φ(t).'
+    : S.pulse !== 'rrc' ? 'Dots mark the sampling instants at the centre of each symbol. The pulse lasts one symbol and peaks at its centre, so each sample equals the symbol value.'
+    : useMF() ? 'Thick line: output of the receiver matched filter (another RRC). RRC ∗ RRC is a raised cosine, which is zero at every other symbol centre, so the samples (dots) fall on the constellation levels. Faint line: the transmitted I(t), Q(t).'
+    : 'The transmitted RRC pulse is not a Nyquist pulse: its tails are not zero at the other symbol centres, so the samples (dots) include ISI from neighbouring symbols and miss the constellation levels. Tick "After receiver RRC matched filter" to see where they land after the second RRC.';
+  $('#bitsInfo').textContent = `${L} symbols · ${L * kb} bits · each of the ${S.M} points appears at least once`;
+  const html = [];
+  for (let s = 0; s < L; s++) {
+    const p = pts[seq[s]];
+    html.push(`<button class="chip" data-s="${s}"><span class="n">${s}</span><span class="b">${p.bits}</span><span class="v">${symLabel(p)}</span></button>`);
+  }
+  $('#bits').innerHTML = html.join('');
+}
+function markChips() {
+  document.querySelectorAll('#bits .chip').forEach(ch => {
+    const s = +ch.dataset.s; ch.classList.toggle('on', s >= S.start && s < S.start + S.nShow);
+  });
+}
+function drawAll() {
+  if (!sig) return;
+  readColors();
+  const fsk = S.mod === 'FSK';
+  const ws = [{ data: sig.x, color: C.sig, width: 1.3 }];
+  if (!fsk) {
+    const env = n => Math.hypot(sig.I[n], sig.Q[n]);
+    ws.push({ f: env, color: C.axis, width: 1, dash: [4, 3] }, { f: n => -env(n), color: C.axis, width: 1, dash: [4, 3] });
+  }
+  drawTime($('#cvWave'), { series: ws, ymax: Math.max(windowMax(sig.x, 1.12), 0.5), labels: true });
+  const m = S.mod === 'QAM' ? Math.sqrt(S.M) - 1 : S.M - 1;
+  const lev = []; for (let v = -m; v <= m; v += 2) lev.push(v);
+  const psk = S.mod === 'PSK';
+  const levI = fsk ? [-1, 0, 1] : psk ? pskLevels() : (m > 7 ? lev.filter((_, i) => i % 2 === 0) : lev);
+  const levQ = fsk ? [-1, 0, 1] : S.mod === 'PAM' ? [0] : levI;
+  const ymI = fsk ? 1.25 : psk ? Math.max(1.3, windowMax(sig.I, 1.08)) : Math.max(m + 0.8, windowMax(sig.I, 1.08));
+  const ymQ = fsk ? 1.25 : psk ? Math.max(1.3, windowMax(sig.Q, 1.08)) : S.mod === 'PAM' ? m + 0.8 : Math.max(m + 0.8, windowMax(sig.Q, 1.08));
+  if (useMF()) {
+    const yI = Math.max(ymI, windowMax(sig.yI, 1.08)), yQ = S.mod === 'PAM' ? ymQ : Math.max(ymQ, windowMax(sig.yQ, 1.08));
+    drawTime($('#cvI'), { series: [{ data: sig.I, color: C.i, width: 1.1, alpha: 0.35 }, { data: sig.yI, color: C.i, width: 2 }], dotData: sig.yI, ymax: yI, levels: levI, dots: C.i });
+    drawTime($('#cvQ'), { series: [{ data: sig.Q, color: C.q, width: 1.1, alpha: 0.35 }, { data: sig.yQ, color: C.q, width: 2 }], dotData: sig.yQ, ymax: yQ, levels: levQ, dots: C.q });
+  } else {
+    drawTime($('#cvI'), { series: [{ data: sig.I, color: C.i, width: 1.8 }], ymax: ymI, levels: levI, dots: fsk ? null : C.i });
+    drawTime($('#cvQ'), { series: [{ data: sig.Q, color: C.q, width: 1.8 }], ymax: ymQ, levels: levQ, dots: fsk ? null : C.q });
+  }
+  drawConst();
+  drawPsd();
+  markChips();
+}
+
+function syncControls() {
+  document.querySelectorAll('#modSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.mod));
+  document.querySelectorAll('#pulseSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.pulse));
+  document.querySelectorAll('#psdSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.psdView));
+  $('#ordSeg').innerHTML = ORDERS[S.mod].map(m => `<button data-v="${m}" aria-pressed="${m === S.M}">${m}</button>`).join('');
+  $('#alphaCtl').hidden = S.pulse !== 'rrc';
+  $('#hCtl').hidden = S.mod !== 'FSK';
+  $('#mfLabel').hidden = !(S.pulse === 'rrc' && S.mod !== 'FSK');
+  $('#mfShow').checked = S.mf;
+  $('#alphaOut').textContent = S.alpha.toFixed(2);
+  $('#hOut').textContent = S.h.toFixed(2);
+  $('#fcOut').textContent = S.fc.toFixed(1);
+  const st = $('#start'); st.max = L - S.nShow; S.start = Math.min(S.start, L - S.nShow); st.value = S.start;
+  $('#nShow').value = S.nShow;
+  $('#nShowOut').textContent = S.nShow; $('#startOut').textContent = S.start;
+}
+function full(regen) {
+  if (regen) { buildPoints(); newBits(); }
+  compute(); syncControls(); updateText(); drawAll();
+}
+
+$('#modSeg').addEventListener('click', e => {
+  const v = e.target.closest('button')?.dataset.v; if (!v || v === S.mod) return;
+  S.mod = v; if (!ORDERS[v].includes(S.M)) S.M = DEF[v]; full(true);
+});
+$('#ordSeg').addEventListener('click', e => {
+  const v = +e.target.closest('button')?.dataset.v; if (!v || v === S.M) return; S.M = v; full(true);
+});
+$('#pulseSeg').addEventListener('click', e => {
+  const v = e.target.closest('button')?.dataset.v; if (!v) return; S.pulse = v; full(false);
+});
+$('#psdSeg').addEventListener('click', e => {
+  const v = e.target.closest('button')?.dataset.v; if (!v) return; S.psdView = v; syncControls(); drawAll();
+});
+$('#alpha').addEventListener('input', e => { S.alpha = +e.target.value; full(false); });
+$('#hIdx').addEventListener('input', e => { S.h = +e.target.value; full(false); });
+$('#fc').addEventListener('input', e => { S.fc = +e.target.value; full(false); });
+$('#nShow').addEventListener('input', e => { S.nShow = +e.target.value; syncControls(); drawAll(); });
+$('#start').addEventListener('input', e => { S.start = +e.target.value; syncControls(); drawAll(); });
+$('#mfShow').addEventListener('change', e => { S.mf = e.target.checked; updateText(); drawAll(); });
+$('#traj').addEventListener('change', e => { S.traj = e.target.checked; updateText(); drawAll(); });
+$('#regen').addEventListener('click', () => full(true));
+$('#bits').addEventListener('click', e => {
+  const ch = e.target.closest('.chip'); if (!ch) return;
+  S.start = Math.min(+ch.dataset.s, L - S.nShow); syncControls(); drawAll();
+});
+
+let raf = 0;
+const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawAll); };
+new ResizeObserver(redraw).observe(document.querySelector('.main'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+if (document.fonts) document.fonts.ready.then(redraw);
+
+full(true);
+})();
+</script>
+</body>
+</html>
