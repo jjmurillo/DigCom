@@ -102,7 +102,7 @@ canvas { display: block; width: 100%; }
   <section class="controls" aria-label="Modulation settings">
     <div class="ctl"><span class="lbl">Modulation</span>
       <div class="seg" id="modSeg">
-        <button data-v="PAM">PAM</button><button data-v="QAM">QAM</button><button data-v="PSK">PSK</button><button data-v="FSK">FSK</button>
+        <button data-v="ASK">ASK</button><button data-v="QAM">QAM</button><button data-v="PSK">PSK</button><button data-v="FSK">FSK</button>
       </div></div>
     <div class="ctl"><span class="lbl">Order M</span><div class="seg" id="ordSeg"></div></div>
     <div class="ctl"><span class="lbl">Shaping pulse</span>
@@ -170,8 +170,8 @@ canvas { display: block; width: 100%; }
 <script>
 (() => {
 const SPS = 96, NPSD = 1024, NFFT = 4096, RRC_SPAN = 6;
-const ORDERS = { PAM: [2, 4, 8, 16], QAM: [4, 16, 64, 256], PSK: [2, 4, 8, 16, 32], FSK: [2, 4, 8, 16] };
-const DEF = { PAM: 4, QAM: 16, PSK: 8, FSK: 4 };
+const ORDERS = { ASK: [2, 4, 8, 16], QAM: [4, 16, 64, 256], PSK: [2, 4, 8, 16, 32], FSK: [2, 4, 8, 16] };
+const DEF = { ASK: 4, QAM: 16, PSK: 8, FSK: 4 };
 const S = { mod: 'QAM', M: 16, pulse: 'rrc', alpha: 0.35, h: 1, fc: 4, nShow: 8, start: 0, traj: true, psdView: 'base', mf: true };
 let pts = [], seq = [], lead = [], L = 16, sig = null;
 const $ = s => document.querySelector(s);
@@ -205,8 +205,8 @@ function buildPoints() {
   }
 }
 function symLabel(p) {
-  if (S.mod === 'PAM') return sgn(p.I);
-  if (S.mod === 'QAM') return sgn(p.I) + (p.Q < 0 ? MINUS : '+') + Math.abs(p.Q) + 'j';
+  if (S.mod === 'ASK') return sgn(p.I);
+  if (S.mod === 'QAM') return '(' + sgn(p.I) + ',' + sgn(p.Q) + ')';
   if (S.mod === 'PSK') return +p.deg.toFixed(1) + '°';
   return 'f' + p.idx;
 }
@@ -424,7 +424,7 @@ function drawConst() {
   c.fillText('I', X(R), cy - 4); c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText('Q', cx + 5, Y(R));
   c.font = `10px ${MONO}`; c.textAlign = 'center'; c.textBaseline = 'top';
   const lv = m > 7 ? levels.filter((_, i) => i % 2 === 0) : levels;
-  for (const v of lv) if (v) c.fillText(fmt(v), X(v), cy + 4 + (S.mod === 'PAM' ? 20 : 0));
+  for (const v of lv) if (v) c.fillText(fmt(v), X(v), cy + 4 + (S.mod === 'ASK' ? 20 : 0));
   if (S.traj) {
     c.save(); c.beginPath(); c.rect(0, 0, w, h); c.clip();
     const TI = trajI(), TQ = trajQ();
@@ -576,20 +576,20 @@ function updateText() {
   if (S.mod === 'FSK' && fc > S.fc) facts.push(`<span class="fact warn">carrier raised to ${fmt(fc)}·R<sub>s</sub> so every tone stays above 0 Hz</span>`);
   $('#facts').innerHTML = facts.join('');
   const leg = [`<span><i class="sw" style="background:var(--sig)"></i>s(t)</span>`];
-  if (S.mod !== 'FSK') leg.push(`<span><i class="sw" style="background:var(--axis)"></i>envelope ±|I(t)+jQ(t)|</span>`);
-  leg.push(`<span><b style="font-family:var(--font-mono)">0110</b> bits of the symbol</span>`, `<span style="color:var(--hi);font-family:var(--font-mono)">${S.mod === 'QAM' ? '+3−1j' : S.mod === 'PAM' ? '+3' : S.mod === 'PSK' ? '135°' : 'f2'}</span><span>${S.mod === 'FSK' ? 'transmitted tone' : 'symbol value'}</span>`);
+  if (S.mod !== 'FSK') leg.push(`<span><i class="sw" style="background:var(--axis)"></i>envelope ±√(I²(t)+Q²(t))</span>`);
+  leg.push(`<span><b style="font-family:var(--font-mono)">0110</b> bits of the symbol</span>`, `<span style="color:var(--hi);font-family:var(--font-mono)">${S.mod === 'QAM' ? '(+3,−1)' : S.mod === 'ASK' ? '+3' : S.mod === 'PSK' ? '135°' : 'f2'}</span><span>${S.mod === 'FSK' ? 'transmitted tone' : 'symbol value'}</span>`);
   $('#legWave').innerHTML = leg.join('');
   $('#eqWave').innerHTML = S.mod === 'FSK'
     ? 's(t) = cos(2πf<sub>c</sub>t + φ(t)),  φ(t) = 2π·(h/2)·R<sub>s</sub>∫Σ a<sub>k</sub>g(τ−kT)dτ'
-    : S.mod === 'PAM' ? 's(t) = I(t)·cos(2πf<sub>c</sub>t),  I(t) = Σ a<sub>k</sub>·p(t−kT)'
+    : S.mod === 'ASK' ? 's(t) = I(t)·cos(2πf<sub>c</sub>t),  I(t) = Σ a<sub>k</sub>·p(t−kT)'
     : S.mod === 'PSK' ? 's(t) = Σ p(t−kT)·cos(2πf<sub>c</sub>t + θ<sub>k</sub>),  θ<sub>k</sub> = 2πi/M' + (S.M === 4 ? ' + π/4' : '')
     : 's(t) = I(t)·cos(2πf<sub>c</sub>t) − Q(t)·sin(2πf<sub>c</sub>t)';
   $('#iEq').textContent = S.mod === 'FSK' ? '= cos φ(t)' : S.mod === 'PSK' ? 'Σ cos θ_k · p(t − kT)' : 'Σ a_I,k · p(t − kT)';
-  $('#qEq').textContent = S.mod === 'FSK' ? '= sin φ(t)' : S.mod === 'PSK' ? 'Σ sin θ_k · p(t − kT)' : S.mod === 'PAM' ? '= 0 for PAM (one dimension)' : 'Σ a_Q,k · p(t − kT)';
+  $('#qEq').textContent = S.mod === 'FSK' ? '= sin φ(t)' : S.mod === 'PSK' ? 'Σ sin θ_k · p(t − kT)' : S.mod === 'ASK' ? '= 0 for ASK (one dimension)' : 'Σ a_Q,k · p(t − kT)';
   $('#constTitle').textContent = S.mod === 'FSK' ? 'Signal set (tone frequencies)' : 'Constellation';
   $('#constNote').textContent = S.mod === 'FSK'
     ? `M-FSK symbols are orthogonal tones, one dimension each, so they cannot be drawn as points on a plane. Each stem is a tone at f_c + a·h·R_s/2 with a ∈ {±1, ±3, …}.`
-    : `Orange points are the symbols in the time window. ${S.traj ? (useMF() ? 'The blue line is the path after the receiver matched filter; its dots are the symbol-centre samples.' : 'The blue line is the path of I(t) + jQ(t); its dots are the symbol-centre samples.') : ''}`;
+    : `Orange points are the symbols in the time window. ${S.traj ? (useMF() ? 'The blue line is the path after the receiver matched filter; its dots are the symbol-centre samples.' : 'The blue line is the path of (I(t), Q(t)); its dots are the symbol-centre samples.') : ''}`;
   $('#traj').closest('label').hidden = S.mod === 'FSK';
   const pn = { rect: 'square pulse: sinc² spectrum, first null at R_s', hsin: 'half-sine pulse: faster side-lobe decay, first null at 1.5·R_s', rrc: `root raised cosine: band-limited to (1+β)·R_s/2 = ${fmt((1 + S.alpha) / 2)}·R_s` }[S.pulse];
   $('#psdNote').textContent = S.mod === 'FSK'
@@ -626,11 +626,11 @@ function drawAll() {
   const lev = []; for (let v = -m; v <= m; v += 2) lev.push(v);
   const psk = S.mod === 'PSK';
   const levI = fsk ? [-1, 0, 1] : psk ? pskLevels() : (m > 7 ? lev.filter((_, i) => i % 2 === 0) : lev);
-  const levQ = fsk ? [-1, 0, 1] : S.mod === 'PAM' ? [0] : levI;
+  const levQ = fsk ? [-1, 0, 1] : S.mod === 'ASK' ? [0] : levI;
   const ymI = fsk ? 1.25 : psk ? Math.max(1.3, windowMax(sig.I, 1.08)) : Math.max(m + 0.8, windowMax(sig.I, 1.08));
-  const ymQ = fsk ? 1.25 : psk ? Math.max(1.3, windowMax(sig.Q, 1.08)) : S.mod === 'PAM' ? m + 0.8 : Math.max(m + 0.8, windowMax(sig.Q, 1.08));
+  const ymQ = fsk ? 1.25 : psk ? Math.max(1.3, windowMax(sig.Q, 1.08)) : S.mod === 'ASK' ? m + 0.8 : Math.max(m + 0.8, windowMax(sig.Q, 1.08));
   if (useMF()) {
-    const yI = Math.max(ymI, windowMax(sig.yI, 1.08)), yQ = S.mod === 'PAM' ? ymQ : Math.max(ymQ, windowMax(sig.yQ, 1.08));
+    const yI = Math.max(ymI, windowMax(sig.yI, 1.08)), yQ = S.mod === 'ASK' ? ymQ : Math.max(ymQ, windowMax(sig.yQ, 1.08));
     drawTime($('#cvI'), { series: [{ data: sig.I, color: C.i, width: 1.1, alpha: 0.35 }, { data: sig.yI, color: C.i, width: 2 }], dotData: sig.yI, ymax: yI, levels: levI, dots: C.i });
     drawTime($('#cvQ'), { series: [{ data: sig.Q, color: C.q, width: 1.1, alpha: 0.35 }, { data: sig.yQ, color: C.q, width: 2 }], dotData: sig.yQ, ymax: yQ, levels: levQ, dots: C.q });
   } else {
