@@ -113,7 +113,7 @@ tr.cur td { background: var(--hi-soft); }
   <section class="controls" aria-label="Link settings">
     <div class="ctl"><span class="lbl">Modulation</span>
       <div class="seg" id="modSeg">
-        <button data-v="PAM">PAM</button><button data-v="QAM">QAM</button><button data-v="PSK">PSK</button><button data-v="FSK">FSK</button>
+        <button data-v="ASK">ASK</button><button data-v="QAM">QAM</button><button data-v="PSK">PSK</button><button data-v="FSK">FSK</button>
       </div></div>
     <div class="ctl"><span class="lbl">Order M</span><div class="seg" id="ordSeg"></div></div>
     <div class="ctl"><span class="lbl">Shaping pulse</span>
@@ -181,8 +181,8 @@ tr.cur td { background: var(--hi-soft); }
 <script>
 (() => {
 const RRC_SPAN = 6, MC_BLOCK = 2000, MC_MAXBITS = 1e6, MC_ERRS = 200;
-const ORDERS = { PAM: [2, 4, 8, 16], QAM: [4, 16, 64, 256], PSK: [2, 4, 8, 16, 32], FSK: [2, 4, 8, 16] };
-const DEF = { PAM: 4, QAM: 16, PSK: 8, FSK: 4 };
+const ORDERS = { ASK: [2, 4, 8, 16], QAM: [4, 16, 64, 256], PSK: [2, 4, 8, 16, 32], FSK: [2, 4, 8, 16] };
+const DEF = { ASK: 4, QAM: 16, PSK: 8, FSK: 4 };
 const S = { mod: 'QAM', M: 16, pulse: 'rrc', beta: 0.35, h: 1, ebn0: 10, nShow: 8, start: 0 };
 let pts = [], D = null;   // D: display simulation
 const $ = s => document.querySelector(s);
@@ -264,7 +264,7 @@ function simulate(nsym, ebn0dB, sps, keep, seqIn) {
       const p = pts[seq[s]], base = s * sps + n0;
       for (let j = 0; j < Lp; j++) { const n = base + j; if (n < 0 || n >= N) continue; I[n] += p.I * taps[j]; if (p.Q) Q[n] += p.Q * taps[j]; }
     }
-    Es = (S.mod === 'PAM' ? (M * M - 1) / 3 : S.mod === 'PSK' ? 1 : 2 * (M - 1) / 3) * sumP2 / sps;
+    Es = (S.mod === 'ASK' ? (M * M - 1) / 3 : S.mod === 'PSK' ? 1 : 2 * (M - 1) / 3) * sumP2 / sps;
   } else {
     let area = 0; for (const t of taps) area += t; area /= sps;
     const fd = new Float64Array(N);
@@ -360,7 +360,7 @@ function erfc(x) {
 const Qf = x => 0.5 * erfc(x / Math.SQRT2);
 function berTheory(ebn0dB) {
   const g = 10 ** (ebn0dB / 10), M = S.M, k = kbits();
-  if (S.mod === 'PAM') return 2 * (1 - 1 / M) / k * Qf(Math.sqrt(6 * k * g / (M * M - 1)));
+  if (S.mod === 'ASK') return 2 * (1 - 1 / M) / k * Qf(Math.sqrt(6 * k * g / (M * M - 1)));
   if (S.mod === 'PSK') {
     if (M <= 4) return Qf(Math.sqrt(2 * g));
     return 2 * Qf(Math.sqrt(2 * k * g) * Math.sin(Math.PI / M)) / k;
@@ -496,7 +496,7 @@ function drawMF() {
         dots: dotsFor(D.yQ, true)
       });
     } else {
-      // PAM: the quadrature branch carries only noise and is not used to decide
+      // ASK: the quadrature branch carries only noise and is not used to decide
       const yq = Math.max(lim, Math.min(winMax(D.yQ) * 1.08, cap)), dots = [];
       for (let k = a; k < b; k++) { const n = (k + 1) * sps; if (n < D.yQ.length) dots.push({ t: k + 1, v: D.yQ[n], color: C.axis }); }
       drawTime($('#cvQ'), {
@@ -536,7 +536,7 @@ function drawMF() {
 function drawEye() {
   const { c, w, h } = prep($('#cvEye'));
   const sps = D.sps, nsym = D.seq.length, G = D.G;
-  const eyes = S.mod === 'QAM' || S.mod === 'PSK' ? [[D.yI, C.i, 'I'], [D.yQ, C.q, 'Q']] : S.mod === 'PAM' ? [[D.yI, C.i, 'I']] : [[D.disc, C.i, 'f']];
+  const eyes = S.mod === 'QAM' || S.mod === 'PSK' ? [[D.yI, C.i, 'I'], [D.yQ, C.q, 'Q']] : S.mod === 'ASK' ? [[D.yI, C.i, 'I']] : [[D.disc, C.i, 'f']];
   const gap = 14, ew = (w - gap * (eyes.length - 1)) / eyes.length;
   let lv, thr, ymax;
   if (S.mod === 'FSK') {
@@ -732,7 +732,7 @@ function updateText() {
   const fsk = S.mod === 'FSK';
   $('#qLab').firstChild.textContent = fsk ? 'Received I/Q branches ' : 'Q branch ';
   $('#qEq').innerHTML = fsk ? 'thin: r<sub>I</sub>(t), r<sub>Q</sub>(t) with noise · thick: transmitted cos φ(t), sin φ(t)'
-    : S.mod === 'PAM' ? 'y<sub>Q</sub>(t): noise only, ignored by the PAM detector' : S.mod === 'PSK' ? 'r<sub>Q</sub>(t) noisy, y<sub>Q</sub>(t) = r<sub>Q</sub>(t) ∗ p(−t) / E<sub>p</sub> (no thresholds: PSK decides on the angle of y<sub>I</sub> + j·y<sub>Q</sub>)' : 'r<sub>Q</sub>(t) noisy, y<sub>Q</sub>(t) = r<sub>Q</sub>(t) ∗ p(−t) / E<sub>p</sub>';
+    : S.mod === 'ASK' ? 'y<sub>Q</sub>(t): noise only, ignored by the ASK detector' : S.mod === 'PSK' ? 'r<sub>Q</sub>(t) noisy, y<sub>Q</sub>(t) = r<sub>Q</sub>(t) ∗ p(−t) / E<sub>p</sub> (no thresholds: PSK decides on the angle of y<sub>I</sub> + j·y<sub>Q</sub>)' : 'r<sub>Q</sub>(t) noisy, y<sub>Q</sub>(t) = r<sub>Q</sub>(t) ∗ p(−t) / E<sub>p</sub>';
   $('#mfTitle').textContent = fsk ? 'Correlator bank (non-coherent detection)' : 'Matched filter output and sampling';
   $('#iLab').firstChild.textContent = fsk ? 'Correlator magnitudes ' : 'I branch ';
   $('#iEq').innerHTML = fsk ? '|z<sub>i</sub>(t)| = |∫ r(τ)·e<sup>−j2πf<sub>i</sub>τ</sup>dτ| / T over the current symbol' : 'r<sub>I</sub>(t) noisy, y<sub>I</sub>(t) = r<sub>I</sub>(t) ∗ p(−t) / E<sub>p</sub>';
@@ -753,9 +753,9 @@ function updateText() {
   $('#rxNote').textContent = fsk
     ? 'M-FSK has no planar constellation. Each dot compares the correlator of the transmitted tone with the strongest wrong tone. Above the diagonal the receiver chooses the wrong tone.'
     : S.mod === 'PSK' ? 'Samples (y_I, y_Q) at the decision instants. The receiver picks the phase sector (dashed rays) that contains the sample; the amplitude does not matter.'
-    : S.mod === 'PAM' ? 'Samples y(kT) on the complex plane. PAM decides on the real axis only, so the vertical spread (noise in quadrature) causes no errors.' : 'Samples (y_I, y_Q) at the decision instants. Each cloud is a Gaussian of variance N0/(2Ep) per axis around its ideal point.';
+    : S.mod === 'ASK' ? 'Samples y(kT) on the complex plane. ASK decides on the real axis only, so the vertical spread (noise in quadrature) causes no errors.' : 'Samples (y_I, y_Q) at the decision instants. Each cloud is a Gaussian of variance N0/(2Ep) per axis around its ideal point.';
   $('#legBer').innerHTML = `<span><i class="sw" style="background:var(--ink)"></i>theory${theoryExact() ? '' : ' (reference, not exact here)'}</span><span><i class="dot" style="background:var(--sig)"></i>Monte-Carlo (hollow: still running)</span><span><i class="sw" style="background:var(--hi)"></i>current E<sub>b</sub>/N<sub>0</sub></span><span><i class="dot" style="background:var(--hi);border-radius:1px;transform:rotate(45deg)"></i>BER of the block shown above</span>`;
-  const th = S.mod === 'PAM' ? 'P_b ≈ 2(1−1/M)/log2M · Q(√(6·log2M·Eb/N0/(M²−1)))'
+  const th = S.mod === 'ASK' ? 'P_b ≈ 2(1−1/M)/log2M · Q(√(6·log2M·Eb/N0/(M²−1)))'
     : S.mod === 'QAM' ? 'P_b ≈ [1 − (1 − 2(1−1/√M)·Q(√(3·log2M·Eb/N0/(M−1))))²] / log2M'
     : S.mod === 'PSK' ? (S.M <= 4 ? 'P_b = Q(√(2Eb/N0)) (exact for BPSK and Gray QPSK)' : 'P_b ≈ 2/log2M · Q(√(2·log2M·Eb/N0)·sin(π/M))')
     : 'P_b = M/(2(M−1)) · Σ (−1)^(n+1) C(M−1,n)/(n+1) · exp(−n·log2M·Eb/N0/(n+1))';
